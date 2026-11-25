@@ -551,12 +551,12 @@ export function FiscalSettingsForm({ clinicId }: FiscalSettingsFormProps) {
                         <div className="space-y-2">
                             <Label>Telefone da loja <span className="text-xs text-gray-400">(com DDD)</span></Label>
                             <Input inputMode="tel" value={profile.telefone} onChange={(e) => setProfile({ ...profile, telefone: e.target.value })} placeholder="(00) 0000-0000" />
-                            <p className="text-[11px] text-gray-500">Sai na nota, nos dados do emitente.</p>
+                            <p className="text-[11px] text-gray-500">Sai na nota, nos dados do emitente. Vazio: usa o do modelo de orçamento padrão.</p>
                         </div>
                         <div className="space-y-2">
                             <Label>E-mail da loja</Label>
                             <Input type="email" value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} />
-                            <p className="text-[11px] text-gray-500">Sai no DANFE.</p>
+                            <p className="text-[11px] text-gray-500">Sai no DANFE. Vazio: usa o do modelo de orçamento padrão.</p>
                         </div>
                     </div>
 

@@ -2,6 +2,18 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import api from '@/lib/api';
+import { toast } from 'sonner';
+
+/**
+ * O modelo de orçamento padrão é a reserva do logo e dos contatos da loja na nota fiscal (A23). Se o serviço
+ * fiscal recusar (logo em formato ou tamanho inválido), a API devolve `avisoFiscal`: mostra e não guarda.
+ */
+function semAvisoFiscal<T>(dados: T & { avisoFiscal?: string }): T {
+    if (!dados || typeof dados !== 'object') return dados;
+    const { avisoFiscal, ...resto } = dados;
+    if (avisoFiscal) toast.warning(`Nota fiscal: ${avisoFiscal}`, { duration: 15000 });
+    return resto as T;
+}
 
 export interface QuoteTemplate {
     id: string;
@@ -102,24 +114,24 @@ export function useQuoteTemplates() {
     }, [fetchTemplates]);
 
     const createTemplate = async (data: CreateQuoteTemplateData) => {
-        const { data: newTemplate } = await api.post('/quotes/templates', data);
+        const newTemplate = semAvisoFiscal((await api.post('/quotes/templates', data)).data);
         setTemplates((prev) => [...prev, newTemplate]);
         return newTemplate;
     };
 
     const updateTemplate = async (id: string, data: Partial<CreateQuoteTemplateData>) => {
-        const { data: updated } = await api.patch(`/quotes/templates/${id}`, data);
+        const updated = semAvisoFiscal((await api.patch(`/quotes/templates/${id}`, data)).data);
         setTemplates((prev) => prev.map((t) => (t.id === id ? updated : t)));
         return updated;
     };
 
     const deleteTemplate = async (id: string) => {
-        await api.delete(`/quotes/templates/${id}`);
+        semAvisoFiscal((await api.delete(`/quotes/templates/${id}`)).data);
         setTemplates((prev) => prev.filter((t) => t.id !== id));
     };
 
     const setDefault = async (id: string) => {
-        const { data: updated } = await api.post(`/quotes/templates/${id}/set-default`);
+        const updated = semAvisoFiscal((await api.post(`/quotes/templates/${id}/set-default`)).data);
         setTemplates((prev) =>
             prev.map((t) => ({
                 ...t,
