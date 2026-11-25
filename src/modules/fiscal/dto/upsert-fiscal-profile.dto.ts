@@ -6,6 +6,7 @@ import {
   Max,
   Length,
   Matches,
+  MaxLength,
 } from 'class-validator';
 
 /**
@@ -52,7 +53,9 @@ export class UpsertFiscalProfileDto {
   bairro?: string;
 
   @IsOptional()
-  @Matches(/^\d{7}$/, { message: 'Código IBGE do município deve ter 7 dígitos.' })
+  @Matches(/^\d{7}$/, {
+    message: 'Código IBGE do município deve ter 7 dígitos.',
+  })
   municipioIbge?: string;
 
   @IsOptional()
@@ -67,10 +70,21 @@ export class UpsertFiscalProfileDto {
   @Matches(/^\d{8}$/, { message: 'CEP deve ter 8 dígitos.' })
   cep?: string;
 
+  /** Série da NF-e da loja (A22): 0 a 889, como a SEFAZ aceita para emissão normal. */
   @IsOptional()
-  @IsInt()
-  @Min(1)
+  @IsInt({ message: 'Série da NF-e deve ser um número inteiro.' })
+  @Min(0, { message: 'Série da NF-e deve estar entre 0 e 889.' })
+  @Max(889, { message: 'Série da NF-e deve estar entre 0 e 889.' })
   serieNfe?: number;
+
+  /** Texto padrão das informações complementares (A22). "" limpa o texto no serviço. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000, {
+    message:
+      'O texto padrão das informações complementares deve ter até 1000 caracteres.',
+  })
+  informacoesComplementaresPadrao?: string;
 
   @IsOptional()
   @IsInt()
