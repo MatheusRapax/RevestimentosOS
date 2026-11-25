@@ -26,6 +26,7 @@ import { SalesOwnerGuard } from '../../../core/rbac/sales-scope';
 import { CurrentUser } from '../../../core/auth/decorators/current-user.decorator';
 import { UpdateFiscalSettingsDto } from '../dto/update-fiscal-settings.dto';
 import { UpsertFiscalProfileDto } from '../dto/upsert-fiscal-profile.dto';
+import { DefinirNumeracaoDto } from '../dto/definir-numeracao.dto';
 import { CancelDocumentDto } from '../dto/cancel-document.dto';
 import { Public } from '../../../core/auth/decorators/public.decorator';
 import { Request, Response } from 'express';
@@ -185,6 +186,28 @@ export class FiscalController {
     const targetClinicId =
       user.isSuperAdmin && clinicId ? clinicId : req.clinicId;
     return this.fiscalService.syncTenantFromProfile(targetClinicId);
+  }
+
+  /** A22: numeração da NF-e no serviço (último e próximo número por ambiente e série). */
+  @Get('numeracao')
+  @Permissions(PERMISSIONS.FISCAL_CONFIG)
+  async consultarNumeracao(@Req() req: any) {
+    return this.fiscalService.consultarNumeracao(req.clinicId);
+  }
+
+  /** A22: "Próximo número da NF-e" de uma série, num ambiente. O serviço recusa número já usado (409). */
+  @Put('numeracao')
+  @Permissions(PERMISSIONS.FISCAL_CONFIG)
+  async definirProximoNumero(
+    @Body() dto: DefinirNumeracaoDto,
+    @Req() req: any,
+    @CurrentUser() user: any,
+  ) {
+    return this.fiscalService.definirProximoNumero(
+      req.clinicId,
+      dto,
+      user?.id ?? user?.sub,
+    );
   }
 
   /** Status do certificado e da SEFAZ (não emite nada). */

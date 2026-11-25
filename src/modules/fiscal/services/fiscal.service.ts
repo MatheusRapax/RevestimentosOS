@@ -47,6 +47,8 @@ import {
   formatCnpj,
   montarIdentidadeTenant,
 } from './tenant-identity';
+import { camposA22DoPerfil, lerNumeracao } from './serie-numeracao';
+import { DefinirNumeracaoDto } from '../dto/definir-numeracao.dto';
 
 @Injectable()
 export class FiscalService {
@@ -184,6 +186,8 @@ export class FiscalService {
       cityCode: identidade.cityCode,
       address: identidade.address,
       environment: 'homologacao',
+      // A22: série e texto padrão da loja (Perfil do Emitente), nunca fixos no código
+      ...camposA22DoPerfil(profile, 'criar'),
     };
 
     try {
@@ -297,6 +301,21 @@ export class FiscalService {
       this.logger.error(
         `Error in setupNexosFiscal: ${error.response?.data?.message || error.message}`,
       );
+      // A22: o serviço recusa CNPJ repetido com 409 e diz qual cadastro já existe. O ERP NÃO adota
+      // esse cadastro sozinho (pode ser de outra aplicação ou de outra loja): vira erro para o operador.
+      if (error?.response?.status === 409) {
+        const d = error.response.data ?? {};
+        const existente = d.tenantId ?? d.TenantId;
+        this.logger.error(
+          `CNPJ já cadastrado no serviço fiscal (tenant ${existente ?? '?'}) — clinic ${clinicId}`,
+        );
+        throw new ConflictException(
+          'O serviço fiscal já tem uma empresa com este CNPJ' +
+            (existente ? ` (cadastro ${existente})` : '') +
+            '. Nada foi criado e o sistema não liga esta loja a esse cadastro sozinho: chame o suporte ' +
+            'para conferir de quem é o cadastro e ligá-lo a esta loja.',
+        );
+      }
       throw new BadRequestException(
         'Erro ao configurar serviço fiscal: ' +
           (error.response?.data?.message || error.message),
@@ -436,7 +455,7 @@ export class FiscalService {
       );
     }
 
-    // Sem `environment` e sem `cnpj` (imutável).
+    // Sem `environment` e sem `cnpj` (imutável). Série e texto padrão vêm do perfil (A22).
     const body = {
       ie: identidade.ie,
       im: identidade.im,
@@ -444,6 +463,7 @@ export class FiscalService {
       uf: identidade.uf,
       cityCode: identidade.cityCode,
       address: identidade.address,
+      ...camposA22DoPerfil(profile, 'atualizar'),
     };
     try {
       const res = await firstValueFrom(
@@ -461,6 +481,9 @@ export class FiscalService {
           cityCode: t.cityCode ?? null,
           environment: t.environment ?? null,
           address: t.address ?? null,
+          serieNfe: t.serieNfe ?? null,
+          informacoesComplementaresPadrao:
+            t.informacoesComplementaresPadrao ?? null,
         },
       };
     } catch (e: any) {
@@ -468,6 +491,128 @@ export class FiscalService {
         'O serviço fiscal recusou a atualização do emitente: ' + this.errMsg(e),
       );
     }
+  }
+
+  /** Tenant da loja no serviço, para as rotas de administração (chave mestra). */
+  private async tenantDaLoja(clinicId: string): Promise<string> {
+    const config = await this.prisma.clinicFiscalConfig.findUnique({
+      where: { clinicId },
+      select: { nexosTenantId: true },
+    });
+    if (!config?.nexosTenantId) {
+      throw new BadRequestException(
+        'Esta loja ainda não tem cadastro no serviço fiscal. Envie o certificado em "Setup Inicial" primeiro.',
+      );
+    }
+    return config.nexosTenantId;
+  }
+
+  /**
+   * A22: numeração da NF-e no serviço (GET /tenants/{id}: numeracao[] com o último e o próximo número por
+   * ambiente e série), com a série e o texto padrão que estão lá e os do Perfil do Emitente.
+   */
+  async consultarNumeracao(clinicId: string) {
+    const { masterApiKey, apiUrl } = this.masterCreds();
+    const tenantId = await this.tenantDaLoja(clinicId);
+    const perfil = await this.prisma.fiscalProfile.findUnique({
+      where: { clinicId },
+      select: { serieNfe: true, informacoesComplementaresPadrao: true },
+    });
+    let t: any;
+    try {
+      t = (
+        await firstValueFrom(
+          this.httpService.get(`${apiUrl}/tenants/${tenantId}`, {
+            headers: { 'X-API-Key': masterApiKey },
+          }),
+        )
+      ).data;
+    } catch (e: any) {
+      throw new BadRequestException(
+        'Não foi possível consultar a numeração no serviço fiscal: ' +
+          this.errMsg(e),
+      );
+    }
+    const numeracao = lerNumeracao(t);
+    return {
+      ambienteDaLoja: normalizarAmbiente(t?.environment ?? t?.Environment),
+      // null quando o serviço ainda não informa (versão anterior ao A22)
+      numeracao,
+      serieNoServico: t?.serieNfe ?? t?.SerieNfe ?? null,
+      textoPadraoNoServico:
+        t?.informacoesComplementaresPadrao ??
+        t?.InformacoesComplementaresPadrao ??
+        null,
+      seriePerfil: perfil?.serieNfe ?? null,
+      textoPadraoPerfil: perfil?.informacoesComplementaresPadrao ?? null,
+    };
+  }
+
+  /**
+   * A22: "Próximo número da NF-e" (PUT /tenants/{id}/numeracao, chave mestra). O serviço nunca deixa voltar
+   * para trás: número já usado volta 409, com a mensagem dele para o operador.
+   */
+  async definirProximoNumero(
+    clinicId: string,
+    dto: DefinirNumeracaoDto,
+    userId?: string,
+  ) {
+    const { masterApiKey, apiUrl } = this.masterCreds();
+    const tenantId = await this.tenantDaLoja(clinicId);
+    const corpo = {
+      environment: dto.environment,
+      serie: dto.serie,
+      proximoNumero: dto.proximoNumero,
+    };
+    let r: any;
+    try {
+      r = (
+        await firstValueFrom(
+          this.httpService.put(
+            `${apiUrl}/tenants/${tenantId}/numeracao`,
+            corpo,
+            { headers: { 'X-API-Key': masterApiKey } },
+          ),
+        )
+      ).data;
+    } catch (e: any) {
+      const status = e?.response?.status;
+      this.logger.warn(
+        `Próximo número da NF-e recusado (${status ?? 'sem resposta'}) — clinic ${clinicId}: ${this.errMsg(e)}`,
+      );
+      if (status === 409) {
+        throw new ConflictException(
+          'O serviço fiscal recusou: ' +
+            this.errMsg(e) +
+            ' O próximo número precisa ser maior que o último já usado nesta série e ambiente. Nada foi alterado.',
+        );
+      }
+      if (status === 404) {
+        throw new BadRequestException(
+          'O serviço fiscal não encontrou o cadastro desta loja ou ainda não tem a rota de numeração (404). Nada foi alterado.',
+        );
+      }
+      throw new BadRequestException(
+        (e?.response
+          ? 'O serviço fiscal recusou o próximo número: '
+          : 'O serviço fiscal não respondeu: ') +
+          this.errMsg(e) +
+          '. Nada foi alterado.',
+      );
+    }
+    this.logger.warn(
+      `Próximo número da NF-e definido: ${dto.environment}, série ${dto.serie}, próximo ${dto.proximoNumero} — clinic ${clinicId}, tenant ${tenantId}, usuário ${userId ?? '?'}`,
+    );
+    const ultimo = Number(r?.ultimoNumero ?? r?.UltimoNumero);
+    return {
+      ok: true,
+      environment: dto.environment,
+      serie: Number(r?.serie ?? r?.Serie ?? dto.serie),
+      ultimoNumero: Number.isFinite(ultimo) ? ultimo : dto.proximoNumero - 1,
+      proximoNumero: Number(
+        r?.proximoNumero ?? r?.ProximoNumero ?? dto.proximoNumero,
+      ),
+    };
   }
 
   /**
