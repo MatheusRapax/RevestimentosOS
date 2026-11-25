@@ -32,6 +32,8 @@ import { useOrders } from '@/hooks/useOrders';
 import { EscopoVendasAviso } from '@/components/auth/escopo-vendas-aviso';
 import { FastInputModal } from './components/FastInputModal';
 import { FiscalReviewModal } from './components/FiscalReviewModal';
+import { DadosDaNotaCard } from './components/DadosDaNotaCard';
+import { GerarBoletosDialog } from './components/GerarBoletosDialog';
 import { NfeStatusExtras } from './components/CancelNfeDialog';
 import { TransferirVendaBotao } from '@/components/vendas/transferir-venda-botao';
 
@@ -285,22 +287,7 @@ export default function OrdersPage() {
         enabled: !!selectedOrder?.id && activeTab === 'finance'
     });
 
-    // Generate Invoice Mutation
-    const generateInvoiceMutation = useMutation({
-        mutationFn: async () => {
-            const dueDate = new Date();
-            dueDate.setDate(dueDate.getDate() + 3); // 3 days due date
-            await api.post('/finance/invoices', {
-                orderId: selectedOrder.id,
-                dueDate: dueDate.toISOString()
-            });
-        },
-        onSuccess: () => {
-            toast.success('Boleto gerado com sucesso!');
-            refetchInvoices();
-        },
-        onError: () => toast.error('Erro ao gerar boleto')
-    });
+    const [gerandoBoletos, setGerandoBoletos] = useState(false);
 
     // Update Order Status Mutation
     const updateStatusMutation = useMutation({
@@ -694,6 +681,9 @@ export default function OrdersPage() {
                                         )}
                                     </div>
 
+                                    {/* Dados que vão na NF-e: entrega em outro endereço e volumes (A23) */}
+                                    <DadosDaNotaCard pedido={displayOrder} aoSalvar={() => refetchDetails()} />
+
                                     {/* Purchase Orders (Back-to-Order) */}
                                     {displayOrder.purchaseOrders && displayOrder.purchaseOrders.length > 0 && (
                                         <div className="bg-blue-50 border border-blue-100 rounded-xl p-4">
@@ -922,12 +912,21 @@ export default function OrdersPage() {
                                             Boletos e Faturas
                                         </h3>
                                         <Button
-                                            onClick={() => generateInvoiceMutation.mutate()}
-                                            disabled={true}
+                                            onClick={() => setGerandoBoletos(true)}
+                                            disabled={(invoices as { status: string }[]).some((inv) => inv.status === 'PENDING')}
+                                            title={(invoices as { status: string }[]).some((inv) => inv.status === 'PENDING') ? 'Já há boletos em aberto para este pedido' : undefined}
                                             size="sm"
                                         >
-                                            Gerar Novo Boleto (Em breve)
+                                            Gerar boletos (a prazo)
                                         </Button>
+                                        {displayOrder && (
+                                            <GerarBoletosDialog
+                                                aberto={gerandoBoletos}
+                                                aoFechar={() => setGerandoBoletos(false)}
+                                                pedido={{ id: displayOrder.id, number: displayOrder.number, totalCents: displayOrder.totalCents }}
+                                                aoGerar={() => refetchInvoices()}
+                                            />
+                                        )}
                                     </div>
                                     
                                     {/* Payments Section */}
