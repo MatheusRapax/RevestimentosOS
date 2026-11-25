@@ -1461,6 +1461,23 @@ const GROUPS: Group[] = [
                         ),
                     },
                     {
+                        tone: 'info',
+                        label: 'Série, texto padrão e numeração da NF-e',
+                        body: (
+                            <>
+                                No <b>Perfil do Emitente</b> ficam a <b>Série da NF-e</b> (0 a 889) e o{' '}
+                                <b>Texto padrão das informações complementares</b> (até 1000 caracteres), que sai no começo
+                                das informações complementares de toda nota, antes das observações do pedido. Ao clicar em{' '}
+                                <b>Salvar Perfil</b>, os dois vão para o serviço fiscal. Se a loja já emite por outro sistema,
+                                use a mesma série de lá. O cartão <b>Numeração da NF-e</b> mostra o último e o próximo número
+                                de cada série, por ambiente. Para continuar a numeração do outro sistema, escolha o ambiente e
+                                a série, informe em <b>Próximo número</b> o número seguinte à última nota autorizada lá e
+                                clique em <b>Definir próximo número</b>. O serviço recusa número igual ou menor que um já
+                                usado, e o motivo aparece na tela.
+                            </>
+                        ),
+                    },
+                    {
                         tone: 'warn',
                         label: 'Aviso de certificado vencendo',
                         body: (
@@ -1511,7 +1528,8 @@ const GROUPS: Group[] = [
                     },
                 ],
                 steps: [
-                    <>Preencha o <b>Perfil do Emitente</b> primeiro (CNPJ — use a lupa —, IE, endereço, código IBGE, regime) e{' '}
+                    <>Preencha o <b>Perfil do Emitente</b> primeiro (CNPJ — use a lupa —, IE, endereço, código IBGE, regime,
+                        série da NF-e e, se houver, o texto padrão das informações complementares) e{' '}
                         <b>Salvar Perfil</b>.</>,
                     <>Configure o <b>certificado digital A1</b> (.pfx) em <b>Setup Inicial</b> — obrigatório para
                         emitir de verdade — e confira o selo <b>Certificado instalado</b> no topo.</>,

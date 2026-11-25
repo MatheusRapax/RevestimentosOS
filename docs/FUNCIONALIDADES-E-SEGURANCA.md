@@ -161,9 +161,12 @@ Painel separado: **Lojas (tenants)**, **Usuários**, **Auditoria global**, **Pap
 | Produto só com NCM e origem | Origem sem valor padrão, para não errar imposto por omissão | ✅ |
 | Códigos fiscais só para quem tem permissão | “Ver detalhes fiscais” exige `fiscal.config` | ✅ |
 | Deduplicação de emissão | O serviço fiscal deduplica por pedido; reenvio não gera segunda nota | ✅ |
+| Série, texto padrão e numeração da NF-e | Série (0 a 889) e texto padrão das informações complementares no Perfil do Emitente, enviados ao serviço fiscal; cartão com o último e o próximo número por ambiente e série e a ação “Definir próximo número” (para continuar a numeração de outro sistema) | 🟡 |
 | Certificado novo não cria outra empresa | Reenviar ou renovar o A1 troca o certificado do cadastro fiscal que a loja já tem (mesma numeração); chave recusada vira erro na tela, sem recriar nada | ✅ |
 | Produção muda também no serviço fiscal | Trocar o ambiente na Configuração Fiscal muda o cadastro no serviço e só é gravado se ele aceitar; exige servidor liberado e uma nota de homologação autorizada; o ambiente de cada nota vem do serviço | ✅ |
 | Webhook cadastrado pelo próprio ERP | Ao enviar o certificado e ao salvar a Configuração Fiscal, o ERP cadastra no serviço fiscal o endereço público (de configuração) e o segredo; falha aparece na tela e o cartão mostra se está ativo | ✅ |
+| Numeração não volta para trás | “Definir próximo número” exige `fiscal.config`, pede confirmação e o serviço recusa número já usado (409), com o motivo na tela | 🟡 |
+| CNPJ repetido não vira outra empresa | Se o serviço fiscal já tem o CNPJ, o setup para com erro claro; o sistema não liga a loja a um cadastro existente sozinho | 🟡 |
 | Webhook fiscal sem segredo fixo | Em produção o webhook exige segredo próprio (sem ele, recusa); assinatura comparada em tempo constante | ✅ |
 | Tributo que o serviço não emite bloqueia | CST/CSOSN fora da lista aceita pelo regime não é enviado: o operador vê a causa em vez de uma nota errada | ✅ |
 | Atualização atrasada não desfaz nada | Webhook ou consulta atrasada não reabre nota cancelada nem rebaixa nota autorizada | ✅ |

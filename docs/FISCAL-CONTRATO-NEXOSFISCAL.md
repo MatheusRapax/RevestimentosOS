@@ -18,6 +18,8 @@ Quando o contrato mudar, o NexosFiscal registra em `AJUSTES_ERP.md` e este doc �
 | A12 dados no webhook | Guarda `Number`, `Series` e `Environment`; homologação aparece como “sem valor fiscal” | `nexos-status.ts` |
 | A5 carta de correção, A6 inutilização | **Não implementados** (ver `FISCAL-PENDENCIAS.md`) | — |
 | A8 perfil do emitente | Tratado à parte (`syncTenantFromProfile`) | — |
+| A16 a A21 | Aviso de certificado, cadastro do webhook, certificado na revisão, reenvio sem criar empresa, troca de ambiente no serviço, `JWT_SECRET` obrigatória | seções abaixo |
+| A22 série e numeração | Série e texto padrão do Perfil do Emitente no setup e na sincronização; numeração por ambiente e série e “Definir próximo número”; 409 de CNPJ repetido vira erro | `serie-numeracao.ts`, `fiscal.service.ts` |
 
 ## Campos novos no banco (`FiscalDocument`)
 
@@ -103,6 +105,26 @@ Quando o contrato mudar, o NexosFiscal registra em `AJUSTES_ERP.md` e este doc �
   certificado. Senha errada ou arquivo recusado não perdem o tenant: o próximo envio cai no reenvio acima. Se uma
   tentativa criou o tenant e não chegou a gerar a chave, a próxima gera a chave para o mesmo tenant.
 - CNPJ do perfil diferente do tenant, ou tenant que não existe mais no serviço: erro, nada é recriado.
+
+## Série, texto padrão e numeração por loja (A22)
+
+- **Dados da loja, nunca fixos no código:** o Perfil do Emitente tem a **Série da NF-e** (`FiscalProfile.serieNfe`,
+  0 a 889) e o **Texto padrão das informações complementares** (`FiscalProfile.informacoesComplementaresPadrao`, até
+  1000 caracteres). O serviço põe o texto no começo do `infCpl` de toda nota, antes das observações do pedido.
+- **Envio:** `serieNfe` e `informacoesComplementaresPadrao` vão no `POST /tenants` do setup e no `PUT /tenants/{id}` da
+  sincronização (ao salvar o perfil e no reenvio do certificado). Texto nunca preenchido no ERP (`null`) não é enviado,
+  para não apagar um texto cadastrado direto no serviço; texto apagado na tela vai como `""` e limpa no serviço.
+- **Numeração:** cartão **Numeração da NF-e** na Configuração Fiscal. `GET /fiscal/numeracao` lê `numeracao[]` (último e
+  próximo número por ambiente e série) de `GET /tenants/{id}`; `PUT /fiscal/numeracao`
+  `{ environment, serie, proximoNumero }` chama `PUT /tenants/{id}/numeracao` com a chave mestra. Número igual ou menor
+  que um já usado: o serviço responde **409** e a mensagem dele aparece na tela. As duas rotas exigem `fiscal.config`;
+  o ERP valida ambiente, série (0 a 889) e número (1 a 999999999) antes de chamar o serviço. Aviso na tela quando a
+  série no serviço difere da do perfil, e quando o serviço ainda não informa a numeração.
+- **CNPJ repetido:** `POST /tenants` com CNPJ já cadastrado responde **409** com `tenantId`. O ERP mostra o erro ao
+  operador ("já tem uma empresa com este CNPJ (cadastro …)") e **não** liga a loja a esse cadastro sozinho; nem a chave
+  nem o certificado são enviados. Com o A19, loja com cadastro nunca chega a chamar o `POST`.
+- O tenant continua sendo criado sempre em homologação, sem `confirmarProducao`.
+- Regras puras em `services/serie-numeracao.ts`; testes em `serie-numeracao.spec.ts`.
 
 ## Ambiente: homologação ou produção (A20)
 
