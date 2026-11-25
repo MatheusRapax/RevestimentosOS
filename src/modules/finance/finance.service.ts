@@ -19,6 +19,7 @@ import {
 /** Cliente Prisma normal ou o handle de uma transação em andamento. */
 type PrismaLike = PrismaService | Prisma.TransactionClient;
 import { startOfMonth, endOfMonth, subMonths, format, subDays } from 'date-fns';
+import { conferirParcelas, hojeIso } from './parcelas-boleto';
 
 @Injectable()
 export class FinanceService {
@@ -1003,7 +1004,12 @@ export class FinanceService {
   // BOLETOS / INVOICES (ERP Revestimentos)
   // =====================================================
 
-  async generateInvoice(clinicId: string, orderId: string, dueDate: string) {
+  async generateInvoice(
+    clinicId: string,
+    orderId: string,
+    dueDate?: string,
+    parcelas?: { dueDate: string; amountCents: number }[],
+  ) {
     // 1. Verify Order
     const order = await this.prisma.order.findUnique({
       where: { id: orderId, clinicId },
@@ -1056,6 +1062,32 @@ export class FinanceService {
     // 2. Generate Mock Data (Barcode, PDF Link)
     const mockBarcode = `34191.79001 01043.510047 91020.150008 5 ${Math.floor(Date.now() / 1000)}0`;
     const mockPdfUrl = `https://mock-bank.com/boleto/${order.id}.pdf`;
+
+    // Venda a prazo em parcelas (A23): cada parcela é um boleto e vira duplicata na NF-e
+    if (parcelas && parcelas.length > 0) {
+      const lista = conferirParcelas(parcelas, order.totalCents, hojeIso());
+      return this.prisma.$transaction(
+        lista.map((p) =>
+          this.prisma.invoice.create({
+            data: {
+              clinicId,
+              orderId,
+              amountCents: p.amountCents,
+              dueDate: new Date(`${p.dueDate}T12:00:00Z`),
+              status: 'PENDING',
+              barCode: mockBarcode,
+              pdfUrl: mockPdfUrl,
+              provider: 'INTERNAL_MOCK',
+            },
+          }),
+        ),
+      );
+    }
+    if (!dueDate) {
+      throw new BadRequestException(
+        'Informe o vencimento do boleto ou as parcelas.',
+      );
+    }
 
     // 3. Create Invoice
     const invoice = await this.prisma.invoice.create({
