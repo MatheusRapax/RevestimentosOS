@@ -143,7 +143,61 @@ export class ProfessionalsService {
       roleKey: cu.role.key,
       roleName: cu.role.name,
       commissionRuleId: cu.user.commissionRuleId || undefined,
+      codigo: cu.codigo ?? null,
     }));
+  }
+
+  /**
+   * Código do usuário nesta loja (ex.: código do vendedor, que sai na NF-e como "Vendedor: <código>-<nome>").
+   * Único por loja; vazio apaga.
+   */
+  async definirCodigo(
+    clinicId: string,
+    userId: string,
+    codigo: string | null | undefined,
+    currentUserId: string,
+  ): Promise<{ id: string; codigo: string | null }> {
+    const clinicUser = await this.prisma.clinicUser.findFirst({
+      where: { clinicId, userId },
+      select: { id: true, codigo: true },
+    });
+    if (!clinicUser) {
+      throw new NotFoundException('Usuário não encontrado nesta loja.');
+    }
+    const novo = codigo ? codigo : null;
+    if (novo) {
+      const outro = await this.prisma.clinicUser.findFirst({
+        where: { clinicId, codigo: novo, NOT: { id: clinicUser.id } },
+        select: { user: { select: { name: true, email: true } } },
+      });
+      if (outro) {
+        throw new ConflictException(
+          `O código ${novo} já é de ${outro.user.name || outro.user.email} nesta loja.`,
+        );
+      }
+    }
+    try {
+      await this.prisma.clinicUser.update({
+        where: { id: clinicUser.id },
+        data: { codigo: novo },
+      });
+    } catch (e: any) {
+      if (e?.code === 'P2002') {
+        throw new ConflictException(
+          `O código ${novo} já é de outro usuário nesta loja.`,
+        );
+      }
+      throw e;
+    }
+    await this.auditService.log({
+      clinicId,
+      userId: currentUserId,
+      action: AuditAction.UPDATE,
+      entity: 'ClinicUser',
+      entityId: userId,
+      message: `Código na loja: ${clinicUser.codigo ?? '(vazio)'} → ${novo ?? '(vazio)'}`,
+    });
+    return { id: userId, codigo: novo };
   }
 
   async createProfessional(

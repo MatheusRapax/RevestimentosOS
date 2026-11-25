@@ -18,6 +18,7 @@ import {
   UpdateProfessionalDto,
   InviteProfessionalDto,
 } from './professionals.service';
+import { DefinirCodigoDto } from './dto/definir-codigo.dto';
 import { JwtAuthGuard } from '../../core/auth/guards/jwt.guard';
 import { TenantGuard } from '../../core/tenant/guards/tenant.guard';
 import { PermissionsGuard } from '../../core/rbac/guards/permissions.guard';
@@ -150,6 +151,22 @@ export class ProfessionalsController {
       body.roleId,
       body.commissionRuleId || null,
       currentUserId,
+    );
+  }
+
+  /** Código do usuário nesta loja (ex.: código do vendedor que sai na NF-e). */
+  @Put(':userId/codigo')
+  @Permissions(PERMISSIONS.ROLE_MANAGE)
+  async definirCodigo(
+    @Request() req: any,
+    @Param('userId') userId: string,
+    @Body() dto: DefinirCodigoDto,
+  ) {
+    return this.professionalsService.definirCodigo(
+      req.clinicId,
+      userId,
+      dto.codigo,
+      req.user?.id,
     );
   }
 
