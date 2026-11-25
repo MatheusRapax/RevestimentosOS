@@ -15,6 +15,7 @@ import { Loader2, CheckCircle2, AlertCircle, Search } from 'lucide-react';
 import { fetchCnpjInfo } from '@/lib/brasil-api';
 import { WebhookFiscalCard } from '@/components/fiscal/webhook-fiscal-card';
 import { NumeracaoNfeCard } from '@/components/fiscal/numeracao-nfe-card';
+import { LogoLojaCard } from '@/components/fiscal/logo-loja-card';
 import { Textarea } from '@/components/ui/textarea';
 
 /** O cadastro do webhook (A17) falhou? Avisa o operador, sem esconder que o resto deu certo. */
@@ -59,9 +60,15 @@ const EMPTY_PROFILE = {
     cnpj: '', ie: '', im: '', crt: '', cnae: '',
     logradouro: '', numero: '', complemento: '', bairro: '',
     municipioIbge: '', municipioNome: '', uf: '', cep: '',
-    serieNfe: '1',
+    // Série vazia = não definida aqui (vale a do serviço fiscal); nada é assumido
+    serieNfe: '',
     informacoesComplementaresPadrao: '',
+    telefone: '',
+    email: '',
 };
+
+// Campos que, apagados, precisam ir vazios para limpar no serviço fiscal (A22/A23)
+const CAMPOS_QUE_LIMPAM = ['informacoesComplementaresPadrao', 'telefone', 'email'];
 
 export function FiscalSettingsForm({ clinicId }: FiscalSettingsFormProps) {
     const [isLoading, setIsLoading] = useState(true);
@@ -212,8 +219,8 @@ export function FiscalSettingsForm({ clinicId }: FiscalSettingsFormProps) {
             for (const [k, v] of Object.entries(profile)) {
                 // Texto padrão (A22): vai quando tem conteúdo ou quando foi apagado (vazio limpa no serviço).
                 // Se nunca foi preenchido aqui, não vai, para não apagar um texto cadastrado direto no serviço.
-                if (k === 'informacoesComplementaresPadrao') {
-                    if (v !== '' || (savedProfile?.informacoesComplementaresPadrao ?? '') !== '') body[k] = v ?? '';
+                if (CAMPOS_QUE_LIMPAM.includes(k)) {
+                    if (v !== '' || (savedProfile?.[k] ?? '') !== '') body[k] = v ?? '';
                     continue;
                 }
                 if (v === '' || v == null) continue;
@@ -468,6 +475,7 @@ export function FiscalSettingsForm({ clinicId }: FiscalSettingsFormProps) {
                     )}
                     {settings?.hasCertificate && <WebhookFiscalCard key={settings.webhookRegisteredAt ?? 'sem'} clinicId={clinicId} />}
                     {settings?.hasCertificate && <NumeracaoNfeCard clinicId={clinicId} />}
+                    {settings?.hasCertificate && <LogoLojaCard clinicId={clinicId} />}
                     <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border">
                         <div className="space-y-1">
                             <p className="font-medium text-sm">Fonte das Credenciais</p>
@@ -537,8 +545,18 @@ export function FiscalSettingsForm({ clinicId }: FiscalSettingsFormProps) {
                         </div>
                         <div className="space-y-2">
                             <Label>Série da NF-e <span className="text-xs text-gray-400">(0 a 889)</span></Label>
-                            <Input type="number" min={0} max={889} value={profile.serieNfe} onChange={(e) => setProfile({ ...profile, serieNfe: e.target.value })} />
-                            <p className="text-[11px] text-gray-500">Série em que a loja emite. Se já emite por outro sistema, use a mesma série de lá.</p>
+                            <Input type="number" min={0} max={889} value={profile.serieNfe} placeholder="a do serviço fiscal" onChange={(e) => setProfile({ ...profile, serieNfe: e.target.value })} />
+                            <p className="text-[11px] text-gray-500">Série em que a loja emite. Se já emite por outro sistema, use a mesma série de lá. Vazio: vale a que está no serviço fiscal.</p>
+                        </div>
+                        <div className="space-y-2">
+                            <Label>Telefone da loja <span className="text-xs text-gray-400">(com DDD)</span></Label>
+                            <Input inputMode="tel" value={profile.telefone} onChange={(e) => setProfile({ ...profile, telefone: e.target.value })} placeholder="(00) 0000-0000" />
+                            <p className="text-[11px] text-gray-500">Sai na nota, nos dados do emitente.</p>
+                        </div>
+                        <div className="space-y-2">
+                            <Label>E-mail da loja</Label>
+                            <Input type="email" value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} />
+                            <p className="text-[11px] text-gray-500">Sai no DANFE.</p>
                         </div>
                     </div>
 
