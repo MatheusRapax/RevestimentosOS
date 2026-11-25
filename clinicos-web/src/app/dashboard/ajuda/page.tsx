@@ -475,11 +475,17 @@ const GROUPS: Group[] = [
                         label: 'O que vai na nota (e não precisa digitar)',
                         body: (
                             <>
-                                Vão sozinhos para a nota: o <b>desconto do pedido</b>, o <b>frete</b>, as{' '}
-                                <b>observações do pedido</b> (como informações complementares), a{' '}
+                                Vão sozinhos para a nota: o <b>desconto do pedido</b>, o <b>frete</b>, as informações
+                                complementares começando por <i>“Pedido: número - Vendedor: código-nome - Usuário: quem
+                                emitiu”</i> e depois as <b>observações do pedido</b>, a{' '}
                                 <b>forma de pagamento real</b> (PIX, dinheiro, cartão, boleto ou transferência, a partir
                                 dos pagamentos aprovados), a <b>origem</b> do produto e a inscrição estadual do cliente
-                                contribuinte. Pedido <b>sem pagamento aprovado</b> sai como “sem pagamento”, com um aviso
+                                contribuinte. Cada produto sai com o <b>código (SKU)</b> do cadastro e com a descrição
+                                “nome / MARCA / REF. / LOTE / VAL.” (marca, referência do fornecedor e, se o produto
+                                controla lote, o lote e a validade), até 120 caracteres. O código de barras só vai se for
+                                um GTIN válido; senão a nota sai “SEM GTIN”, porque código inválido faz a SEFAZ recusar.
+                                Produto sem SKU sai com um código curto e um aviso na revisão. Pedido{' '}
+                                <b>sem pagamento aprovado</b> sai como “sem pagamento”, com um aviso
                                 na revisão. O sistema confere, de tempos em tempos, o status das notas no serviço fiscal e
                                 corrige sozinho qualquer atualização que tenha se perdido.
                             </>
@@ -1042,16 +1048,17 @@ const GROUPS: Group[] = [
                     route: '/dashboard/admin/usuarios',
                     head: 'Usuários da Loja',
                     sub: 'Gerencie os usuários e seus papéis no sistema',
-                    cols: ['Nome', 'Email', 'Status', 'Papel', 'Regra de Comissão'],
+                    cols: ['Nome', 'Código', 'Email', 'Status', 'Papel', 'Regra de Comissão'],
                     rows: [
-                        ['Administrador Mosaic (você)', 'admin@loja.com', <Pill key="s" tone="ok">Ativo</Pill>, 'Administrador', '—'],
-                        ['Carla Souza', 'carla@loja.com', <Pill key="s" tone="ok">Ativo</Pill>, 'Vendedor', 'Padrão da Loja'],
+                        ['Administrador Mosaic (você)', '—', 'admin@loja.com', <Pill key="s" tone="ok">Ativo</Pill>, 'Administrador', '—'],
+                        ['Carla Souza', '12', 'carla@loja.com', <Pill key="s" tone="ok">Ativo</Pill>, 'Vendedor', 'Padrão da Loja'],
                     ],
                 },
                 steps: [
                     <><b>Adicionar Usuário</b> → <b>Nome completo</b>, <b>Email</b>, <b>Senha Inicial</b> (mínimo 6 caracteres) e <b>Papel</b>. Salvar com <b>Adicionar Usuário</b>.</>,
                     <>Se o papel for <b>Vendedor</b>, aparece o campo <b>Regra de Comissão</b>: deixe em <i>Padrão (Regra Global de Vendedores)</i> ou escolha uma regra específica (ver <A href="#comissoes-regra">Regras de comissão</A>).</>,
                     <>Para mudar o papel de alguém, troque o seletor na linha da pessoa — grava na hora, sem botão Salvar (aparece um check verde quando salvou).</>,
+                    <>Na coluna <b>Código</b>, digite o código da pessoa na loja (letras e números, até 10) e saia do campo para gravar. É o código do vendedor que sai na nota fiscal como <i>“Vendedor: código-nome”</i>. Dois usuários da mesma loja não podem ter o mesmo código; apague para tirar.</>,
                     <>Passe a senha inicial à pessoa por um canal seguro.</>,
                 ],
                 notes: [

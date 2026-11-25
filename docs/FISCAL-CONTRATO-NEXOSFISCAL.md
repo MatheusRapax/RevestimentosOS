@@ -8,7 +8,8 @@ Quando o contrato mudar, o NexosFiscal registra em `AJUSTES_ERP.md` e este doc �
 
 | Item | O que o ERP faz | Arquivo |
 |---|---|---|
-| A1 campos do payload | Envia `indicadorIe`/`ie` do cliente, `complemento`, `origem` em ICMS/PIS/COFINS, `gtin` válido, `desconto` (vDesc), `informacoesComplementares` (observações) e o **meio de pagamento real** | `nfe-payload.ts`, `fiscal.service.ts` |
+| A1 campos do payload | Envia `indicadorIe`/`ie` do cliente, `complemento`, `origem` em ICMS/PIS/COFINS, `gtin` válido, `desconto` (vDesc), `informacoesComplementares` e o **meio de pagamento real** | `nfe-payload.ts`, `fiscal.service.ts` |
+| Dados da nota (2026-11-25) | `codigo` = SKU; `descricao` com marca, referência e lote/validade; `gtin` só com dígito verificador certo; complementares com pedido, vendedor e usuário (ver seção abaixo) | `nfe-payload.ts` |
 | A2 validação rígida | Bloqueia CST/CSOSN que o serviço não emite (lista por CRT), avisa quando ST/DIFAL/IPI/FCP foram calculados mas não são transmitidos; mostra `erros[]` do 400 na revisão | `cst-suportados.ts` |
 | A3 cancelamento | `POST /fiscal/documents/:id/cancel`; a nota segue autorizada com “cancelamento em andamento” até o webhook | `fiscal.service.ts` (`cancelarNota`) |
 | A4 webhook | Evento sem efeito ou desconhecido responde 200 e não altera nada; `EventRejected` guarda o motivo por tipo | `nexos-status.ts` (`planejarWebhook`) |
@@ -105,6 +106,26 @@ Quando o contrato mudar, o NexosFiscal registra em `AJUSTES_ERP.md` e este doc �
   certificado. Senha errada ou arquivo recusado não perdem o tenant: o próximo envio cai no reenvio acima. Se uma
   tentativa criou o tenant e não chegou a gerar a chave, a próxima gera a chave para o mesmo tenant.
 - CNPJ do perfil diferente do tenant, ou tenant que não existe mais no serviço: erro, nada é recriado.
+
+## Dados de cada item e informações complementares (2026-11-25)
+
+Só dados; o contrato com o serviço não mudou.
+
+- **`informacoesComplementares`:** `Pedido: <número> - Vendedor: <código>-<nome> - Usuário: <quem emitiu>` e, depois de
+  ` | `, as observações do pedido. O número vem do pedido; o vendedor é o do pedido, com o **código dele na loja**
+  (`ClinicUser.codigo`, coluna Código em Administração › Usuários; sem código sai só o nome); o usuário é quem está logado
+  ao validar/emitir. Limite do ERP: 2000 caracteres, cortando o final das observações, nunca o cabeçalho. O serviço ainda
+  põe o texto padrão da loja (A22) na frente.
+- **`descricao` (xProd):** nome do produto e, quando existirem, ` / MARCA: <marca>`, ` / REF.: <referência do fornecedor>`
+  (`Product.supplierCode`) e, se o item tem lote controlado (número diferente de `PADRAO`, o lote criado quando a entrada
+  não informa lote), ` / LOTE: <número>` e ` / VAL.: dd/mm/aaaa`. Até 120 caracteres, cortando o final.
+- **`gtin` (cEAN):** o primeiro GTIN válido entre `Product.gtin` e `Product.barcode`: só dígitos (espaços são ignorados),
+  8, 12, 13 ou 14 posições, não zerado e com o dígito verificador certo. Nenhum válido: o campo não vai e o serviço usa
+  "SEM GTIN". Limite: a SEFAZ também confere o GTIN no Cadastro Centralizado (CCG); um número com dígito certo, mas não
+  cadastrado, ainda pode ser recusado.
+- **`codigo` (cProd):** o SKU do produto (até 60). Sem SKU: os 8 primeiros caracteres do id e aviso na revisão para
+  cadastrar o SKU. Nunca o UUID inteiro.
+- Teste real (homologação, 2026-11-25): NF-e nº 26, série 1, autorizada pela SEFAZ-MA com os quatro campos.
 
 ## Série, texto padrão e numeração por loja (A22)
 
