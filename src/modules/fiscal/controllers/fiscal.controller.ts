@@ -48,14 +48,14 @@ export class FiscalController {
   @Permissions(PERMISSIONS.FISCAL_EMIT)
   @UseGuards(SalesOwnerGuard('order', 'orderId'))
   async emitirNota(@Param('orderId') orderId: string, @Req() req: any) {
-    return this.fiscalService.emitirNota(orderId, req.clinicId);
+    return this.fiscalService.emitirNota(orderId, req.clinicId, req.user);
   }
 
   @Post('validate/:orderId')
   @Permissions(PERMISSIONS.FISCAL_EMIT)
   @UseGuards(SalesOwnerGuard('order', 'orderId'))
   async validateOrder(@Param('orderId') orderId: string, @Req() req: any) {
-    return this.fiscalService.validateOrder(orderId, req.clinicId);
+    return this.fiscalService.validateOrder(orderId, req.clinicId, req.user);
   }
 
   @Get('documents/:id/xml')

@@ -36,11 +36,19 @@ import {
   webhookDoErpAtivo,
 } from './webhook-cadastro';
 import {
+  codigoDoItem,
   dadosIeDestinatario,
+  descricaoDoItem,
   gtinParaNota,
   informacoesComplementares,
   montarPagamento,
 } from './nfe-payload';
+
+/** Quem está emitindo (usuário logado): vai nas informações complementares da nota. */
+export interface EmissorDaNota {
+  name?: string | null;
+  email?: string | null;
+}
 import { cstNaoSuportados, tributosNaoTransmitidos } from './cst-suportados';
 import {
   divergenciasSetupVsPerfil,
@@ -756,9 +764,22 @@ export class FiscalService {
         where: { id: orderId },
         include: {
           customer: true,
-          items: { include: { product: true } },
+          // marca, referência e lote entram na descrição do item; o código do vendedor é o da loja
+          items: {
+            include: {
+              product: { include: { brand: { select: { name: true } } } },
+              lot: { select: { lotNumber: true, expirationDate: true } },
+            },
+          },
           delivery: true,
           payments: true,
+          seller: {
+            select: {
+              name: true,
+              email: true,
+              clinicUsers: { where: { clinicId }, select: { codigo: true } },
+            },
+          },
         },
       }),
       this.prisma.fiscalProfile.findUnique({ where: { clinicId } }),
@@ -780,7 +801,12 @@ export class FiscalService {
    * são calculados (ver `avisosFiscais` no retorno) mas ainda não têm campo
    * de transmissão no serviço; ficam disponíveis para log/tela de revisão.
    */
-  private async buildEmitPayload(order: any, config: any, profile: any) {
+  private async buildEmitPayload(
+    order: any,
+    config: any,
+    profile: any,
+    emissor?: EmissorDaNota | null,
+  ) {
     const [logradouro, numero] = (order.customer?.address || '')
       .split(',')
       .map((s: string) => s.trim());
@@ -859,12 +885,29 @@ export class FiscalService {
         );
         avisosFiscais.push(...tax.avisos);
 
+        const { codigo, semSku } = codigoDoItem(item.product);
+        if (semSku) {
+          avisosFiscais.push(
+            `${item.product.name}: sem código (SKU) no cadastro; a nota sai com o código ${codigo}. Cadastre o SKU do produto.`,
+          );
+        }
         return {
-          codigo: item.product.id.substring(0, 20),
-          descricao: item.product.name,
+          codigo,
+          descricao: descricaoDoItem({
+            nome: item.product.name,
+            marca: item.product.brand?.name,
+            referencia: item.product.supplierCode,
+            lote: item.lot
+              ? {
+                  numero: item.lot.lotNumber,
+                  validade: item.lot.expirationDate,
+                }
+              : null,
+          }),
           ncm: item.product.ncm,
           cest: item.product.cest || null,
-          gtin: gtinParaNota(item.product.gtin),
+          // só GTIN válido (com dígito verificador); senão o serviço usa "SEM GTIN"
+          gtin: gtinParaNota(item.product.gtin, item.product.barcode),
           cfop: cfopResolvido.cfop,
           unidade: isM2 ? 'M2' : item.product.unit || 'UN',
           quantidade: qty,
@@ -934,9 +977,20 @@ export class FiscalService {
       ...(order.discountCents > 0
         ? { desconto: Number((order.discountCents / 100).toFixed(2)) }
         : {}),
-      ...(informacoesComplementares(order.notes)
-        ? { informacoesComplementares: informacoesComplementares(order.notes) }
-        : {}),
+      ...(() => {
+        const texto = informacoesComplementares({
+          numeroPedido: order.number,
+          vendedor: order.seller
+            ? {
+                codigo: order.seller.clinicUsers?.[0]?.codigo,
+                nome: order.seller.name || order.seller.email,
+              }
+            : null,
+          usuario: emissor?.name || emissor?.email,
+          observacoes: order.notes,
+        });
+        return texto ? { informacoesComplementares: texto } : {};
+      })(),
       frete: {
         modalidade: order.deliveryFee > 0 ? 0 : 9,
         valorFrete: order.deliveryFee
@@ -1199,10 +1253,19 @@ export class FiscalService {
    * Dry-run: pré-flight local + POST /nfe/validate do NexosFiscal.
    * Não emite nada. Devolve a lista consolidada de erros/avisos.
    */
-  async validateOrder(orderId: string, clinicId: string) {
+  async validateOrder(
+    orderId: string,
+    clinicId: string,
+    emissor?: EmissorDaNota | null,
+  ) {
     const { order, profile, config, apiKey, apiUrl } =
       await this.buildEmitContext(orderId, clinicId);
-    const payload = await this.buildEmitPayload(order, config, profile);
+    const payload = await this.buildEmitPayload(
+      order,
+      config,
+      profile,
+      emissor,
+    );
 
     const local = this.runLocalPreflight(order, payload, profile);
 
@@ -1280,7 +1343,11 @@ export class FiscalService {
     return r.status;
   }
 
-  async emitirNota(orderId: string, clinicId: string) {
+  async emitirNota(
+    orderId: string,
+    clinicId: string,
+    emissor?: EmissorDaNota | null,
+  ) {
     this.logger.log(
       `Initiating NF-e emission for Order ${orderId} in Clinic ${clinicId}`,
     );
@@ -1288,7 +1355,12 @@ export class FiscalService {
 
     const { order, profile, config, apiKey, apiUrl } =
       await this.buildEmitContext(orderId, clinicId);
-    const payload = await this.buildEmitPayload(order, config, profile);
+    const payload = await this.buildEmitPayload(
+      order,
+      config,
+      profile,
+      emissor,
+    );
 
     // Pré-flight local
     const local = this.runLocalPreflight(order, payload, profile);

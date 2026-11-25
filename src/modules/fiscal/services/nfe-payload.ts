@@ -75,18 +75,140 @@ export function montarPagamento(
   return { formas, fecha, excede, somaCents, avisos };
 }
 
-/** GTIN válido para a NF-e: 8, 12, 13 ou 14 dígitos. Qualquer outra coisa não é enviada ("SEM GTIN"). */
-export function gtinParaNota(gtin: unknown): string | undefined {
-  const d = soDigitos(gtin);
-  return [8, 12, 13, 14].includes(d.length) ? d : undefined;
+/**
+ * GTIN (EAN/UPC/DUN) válido: só dígitos, 8, 12, 13 ou 14 posições, não zerado e com o dígito verificador
+ * certo (módulo 10, pesos 3 e 1 da direita para a esquerda). GTIN inválido faz a SEFAZ recusar a nota.
+ */
+export function gtinValido(valor: unknown): boolean {
+  const d = String(valor ?? '').replace(/\s+/g, '');
+  if (!/^\d+$/.test(d) || ![8, 12, 13, 14].includes(d.length)) return false;
+  if (/^0+$/.test(d)) return false;
+  const corpo = d.slice(0, -1);
+  let soma = 0;
+  for (let i = 0; i < corpo.length; i++) {
+    const digito = Number(corpo[corpo.length - 1 - i]);
+    soma += digito * (i % 2 === 0 ? 3 : 1);
+  }
+  return (10 - (soma % 10)) % 10 === Number(d[d.length - 1]);
 }
 
-/** Observações do pedido como informações complementares (limite do campo infCpl: 2000). */
-export function informacoesComplementares(notes: unknown): string | undefined {
-  const t = String(notes ?? '')
+/**
+ * GTIN do item: o primeiro válido entre o GTIN fiscal e o código de barras do cadastro. Nenhum válido: não
+ * envia (o serviço usa "SEM GTIN").
+ */
+export function gtinParaNota(...candidatos: unknown[]): string | undefined {
+  for (const c of candidatos) {
+    const t = String(c ?? '').replace(/\s+/g, '');
+    if (gtinValido(t)) return t;
+  }
+  return undefined;
+}
+
+/** Limite do campo cProd da NF-e. */
+const LIMITE_CODIGO = 60;
+
+/**
+ * Código do item (cProd): o SKU do cadastro. Sem SKU, um código curto derivado do id (o pré-flight avisa
+ * para cadastrar o SKU); nunca o UUID inteiro.
+ */
+export function codigoDoItem(produto: { id: string; sku?: string | null }): {
+  codigo: string;
+  semSku: boolean;
+} {
+  const sku = String(produto.sku ?? '')
     .replace(/\s+/g, ' ')
     .trim();
-  return t ? t.slice(0, 2000) : undefined;
+  if (sku) return { codigo: sku.slice(0, LIMITE_CODIGO), semSku: false };
+  return {
+    codigo: String(produto.id).replace(/-/g, '').slice(0, 8).toUpperCase(),
+    semSku: true,
+  };
+}
+
+/** Limite do campo xProd da NF-e. */
+export const LIMITE_DESCRICAO = 120;
+
+/** Lote criado sem número informado na entrada (produto que não controla lote). */
+export const LOTE_SEM_CONTROLE = 'PADRAO';
+
+const dataBr = (d: Date | string) => {
+  const x = new Date(d);
+  if (Number.isNaN(x.getTime())) return null;
+  const dd = String(x.getUTCDate()).padStart(2, '0');
+  const mm = String(x.getUTCMonth() + 1).padStart(2, '0');
+  return `${dd}/${mm}/${x.getUTCFullYear()}`;
+};
+
+/**
+ * Descrição do item (xProd): nome do produto e, quando existirem no cadastro, " / MARCA: …", " / REF.: …"
+ * (referência do fornecedor) e, se o item tem lote controlado (número diferente do lote padrão), " / LOTE: …"
+ * e " / VAL.: dd/mm/aaaa". Até 120 caracteres: o corte é sempre no final, o nome vem primeiro.
+ */
+export function descricaoDoItem(dados: {
+  nome: string;
+  marca?: string | null;
+  referencia?: string | null;
+  lote?: { numero?: string | null; validade?: Date | string | null } | null;
+}): string {
+  const limpa = (v: unknown) =>
+    String(v ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const partes = [limpa(dados.nome)];
+  const marca = limpa(dados.marca);
+  const ref = limpa(dados.referencia);
+  if (marca) partes.push(`MARCA: ${marca}`);
+  if (ref) partes.push(`REF.: ${ref}`);
+  const numeroLote = limpa(dados.lote?.numero);
+  if (numeroLote && numeroLote.toUpperCase() !== LOTE_SEM_CONTROLE) {
+    partes.push(`LOTE: ${numeroLote}`);
+    const validade = dados.lote?.validade ? dataBr(dados.lote.validade) : null;
+    if (validade) partes.push(`VAL.: ${validade}`);
+  }
+  const completa = partes.join(' / ');
+  if (completa.length <= LIMITE_DESCRICAO) return completa;
+  // corta o final e não deixa separador pendurado
+  return completa
+    .slice(0, LIMITE_DESCRICAO)
+    .replace(/[\s/]+$/, '')
+    .trim();
+}
+
+/** Limite que o ERP usa para o infCpl dele (o serviço ainda põe o texto padrão da loja na frente). */
+const LIMITE_INF_CPL = 2000;
+
+/**
+ * Informações complementares: "Pedido: <número> - Vendedor: <código>-<nome> - Usuário: <quem emitiu>" e,
+ * depois, as observações do pedido. Tudo vem do pedido e do usuário logado. O cabeçalho nunca é cortado;
+ * se passar do limite, corta o final das observações.
+ */
+export function informacoesComplementares(dados: {
+  numeroPedido?: number | string | null;
+  vendedor?: { codigo?: string | null; nome?: string | null } | null;
+  usuario?: string | null;
+  observacoes?: unknown;
+}): string | undefined {
+  const limpa = (v: unknown) =>
+    String(v ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const cabecalho: string[] = [];
+  const numero = limpa(dados.numeroPedido);
+  if (numero) cabecalho.push(`Pedido: ${numero}`);
+  const nomeVendedor = limpa(dados.vendedor?.nome);
+  const codigoVendedor = limpa(dados.vendedor?.codigo);
+  if (nomeVendedor || codigoVendedor) {
+    cabecalho.push(
+      `Vendedor: ${[codigoVendedor, nomeVendedor].filter(Boolean).join('-')}`,
+    );
+  }
+  const usuario = limpa(dados.usuario);
+  if (usuario) cabecalho.push(`Usuário: ${usuario}`);
+  const inicio = cabecalho.join(' - ');
+  const obs = limpa(dados.observacoes);
+  if (!inicio) return obs ? obs.slice(0, LIMITE_INF_CPL) : undefined;
+  if (!obs) return inicio;
+  return `${inicio} | ${obs}`.slice(0, Math.max(LIMITE_INF_CPL, inicio.length));
 }
 
 /** Dados do destinatário que o serviço aceita desde a A1. */
