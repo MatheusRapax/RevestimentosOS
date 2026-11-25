@@ -5,6 +5,7 @@ import {
   Param,
   Post,
   Put,
+  Delete,
   UseGuards,
   Logger,
   Query,
@@ -186,6 +187,36 @@ export class FiscalController {
     const targetClinicId =
       user.isSuperAdmin && clinicId ? clinicId : req.clinicId;
     return this.fiscalService.syncTenantFromProfile(targetClinicId);
+  }
+
+  /** A23: logo da loja (fica no serviço fiscal e sai no DANFE). */
+  @Get('logo')
+  @Permissions(PERMISSIONS.FISCAL_CONFIG)
+  async obterLogo(@Req() req: any, @Res() res: Response) {
+    const logo = await this.fiscalService.obterLogo(req.clinicId);
+    if (!logo) {
+      return res
+        .status(404)
+        .json({ message: 'A loja não tem logo no serviço fiscal.' });
+    }
+    res.setHeader('Content-Type', logo.tipo);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(logo.conteudo);
+  }
+
+  @Put('logo')
+  @Permissions(PERMISSIONS.FISCAL_CONFIG)
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 2 * 1024 * 1024 } }),
+  )
+  async enviarLogo(@UploadedFile() file: Express.Multer.File, @Req() req: any) {
+    return this.fiscalService.enviarLogo(req.clinicId, file);
+  }
+
+  @Delete('logo')
+  @Permissions(PERMISSIONS.FISCAL_CONFIG)
+  async removerLogo(@Req() req: any) {
+    return this.fiscalService.removerLogo(req.clinicId);
   }
 
   /** A22: numeração da NF-e no serviço (último e próximo número por ambiente e série). */

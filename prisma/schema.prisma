@@ -1448,6 +1448,17 @@ model Order {
   // Entrega
   deliveryAddress String?
   deliveryDate    DateTime?
+
+  // Entrega em endereço diferente do cadastro do cliente (A23): { logradouro, numero, complemento?, bairro,
+  // municipio, codigoMunicipio, uf, cep, cnpjCpf?, nome?, ie? }. Vai na NF-e como `entrega`.
+  entregaEndereco Json?
+
+  // Volumes transportados (A23, frete.volumes da NF-e). Tudo opcional.
+  volumesQuantidade Int?
+  volumesEspecie    String?
+  volumesMarca      String?
+  pesoBrutoKg       Float?
+  pesoLiquidoKg     Float?
   deliveredAt     DateTime?
 
   delivery Delivery?
@@ -1896,9 +1907,14 @@ model FiscalProfile {
   cep           String? // 8 dígitos
 
   // Série da NF-e da loja (0 a 889), enviada ao NexosFiscal no setup e na sincronização (A22).
-  // O próximo número fica no serviço (PUT /tenants/{id}/numeracao), não aqui.
-  serieNfe  Int @default(1)
-  serieNfce Int @default(1)
+  // null = não definida no ERP: não é enviada e vale a do serviço. O próximo número fica no serviço.
+  serieNfe  Int?
+  serieNfce Int  @default(1)
+
+  // Contatos da loja (A23): o telefone sai no XML do emitente; o e-mail, no DANFE. null = não definido
+  // no ERP (não é enviado); "" = apagado (limpa no serviço). O logo fica só no serviço (PUT /tenants/{id}/logo).
+  telefone String?
+  email    String?
 
   // Texto que abre as informações complementares (infCpl) de toda nota da loja, antes das
   // observações do pedido (A22). Até 1000 caracteres. null = nunca definido no ERP; "" = limpo.

@@ -56,6 +56,14 @@ import {
   montarIdentidadeTenant,
 } from './tenant-identity';
 import { camposA22DoPerfil, lerNumeracao } from './serie-numeracao';
+import {
+  emailValido,
+  hojeNoBrasil,
+  montarCobranca,
+  montarEntrega,
+  montarVolumes,
+  telefoneDestinatario,
+} from './nfe-a23';
 import { DefinirNumeracaoDto } from '../dto/definir-numeracao.dto';
 
 @Injectable()
@@ -516,6 +524,103 @@ export class FiscalService {
   }
 
   /**
+   * A23: logo da loja no serviço fiscal (sai no DANFE). PNG ou JPEG até 300 KB; o serviço confere o conteúdo e
+   * recusa arquivo corrompido. O ERP não guarda a imagem: envia, consulta e apaga direto no serviço (chave mestra).
+   */
+  async enviarLogo(
+    clinicId: string,
+    arquivo:
+      | {
+          buffer: Buffer;
+          originalname?: string;
+          mimetype?: string;
+          size?: number;
+        }
+      | undefined,
+  ) {
+    if (!arquivo?.buffer?.length) {
+      throw new BadRequestException('Escolha a imagem do logo (PNG ou JPEG).');
+    }
+    if (arquivo.buffer.length > 300 * 1024) {
+      throw new BadRequestException(
+        `O logo tem ${Math.ceil(arquivo.buffer.length / 1024)} KB; o limite é 300 KB. Reduza a imagem (recortada, sem margem branca) e envie de novo.`,
+      );
+    }
+    const { masterApiKey, apiUrl } = this.masterCreds();
+    const tenantId = await this.tenantDaLoja(clinicId);
+    const form = new FormData();
+    form.append('file', arquivo.buffer, {
+      filename: arquivo.originalname || 'logo',
+      contentType: arquivo.mimetype || 'application/octet-stream',
+    });
+    try {
+      await firstValueFrom(
+        this.httpService.put(`${apiUrl}/tenants/${tenantId}/logo`, form, {
+          headers: { ...form.getHeaders(), 'X-API-Key': masterApiKey },
+          maxBodyLength: 1024 * 1024,
+        }),
+      );
+    } catch (e: any) {
+      const status = e?.response?.status;
+      throw new BadRequestException(
+        status === 413
+          ? 'O serviço fiscal recusou o logo: arquivo grande demais (limite de 300 KB).'
+          : (e?.response
+              ? 'O serviço fiscal recusou o logo: '
+              : 'O serviço fiscal não respondeu: ') + this.errMsg(e),
+      );
+    }
+    this.logger.log(
+      `Logo da loja enviado ao serviço fiscal — clinic ${clinicId}`,
+    );
+    return { ok: true };
+  }
+
+  /** A23: imagem do logo que está no serviço (para a tela), ou null se não houver. */
+  async obterLogo(
+    clinicId: string,
+  ): Promise<{ conteudo: Buffer; tipo: string } | null> {
+    const { masterApiKey, apiUrl } = this.masterCreds();
+    const tenantId = await this.tenantDaLoja(clinicId);
+    try {
+      const r = await firstValueFrom(
+        this.httpService.get(`${apiUrl}/tenants/${tenantId}/logo`, {
+          headers: { 'X-API-Key': masterApiKey },
+          responseType: 'arraybuffer',
+        }),
+      );
+      return {
+        conteudo: Buffer.from(r.data),
+        tipo: String(r.headers?.['content-type'] || 'image/png'),
+      };
+    } catch (e: any) {
+      if (e?.response?.status === 404) return null;
+      throw new BadRequestException(
+        'Não foi possível consultar o logo no serviço fiscal: ' +
+          this.errMsg(e),
+      );
+    }
+  }
+
+  /** A23: remove o logo da loja no serviço. */
+  async removerLogo(clinicId: string) {
+    const { masterApiKey, apiUrl } = this.masterCreds();
+    const tenantId = await this.tenantDaLoja(clinicId);
+    try {
+      await firstValueFrom(
+        this.httpService.delete(`${apiUrl}/tenants/${tenantId}/logo`, {
+          headers: { 'X-API-Key': masterApiKey },
+        }),
+      );
+    } catch (e: any) {
+      throw new BadRequestException(
+        'O serviço fiscal não removeu o logo: ' + this.errMsg(e),
+      );
+    }
+    return { ok: true };
+  }
+
+  /**
    * A22: numeração da NF-e no serviço (GET /tenants/{id}: numeracao[] com o último e o próximo número por
    * ambiente e série), com a série e o texto padrão que estão lá e os do Perfil do Emitente.
    */
@@ -773,6 +878,10 @@ export class FiscalService {
           },
           delivery: true,
           payments: true,
+          // boletos do pedido: parcelas da cobrança na venda a prazo (A23)
+          invoices: {
+            select: { amountCents: true, dueDate: true, status: true },
+          },
           seller: {
             select: {
               name: true,
@@ -849,7 +958,17 @@ export class FiscalService {
         }
       : null;
 
-    const pagamento = montarPagamento(order.payments, order.totalCents);
+    // A23: venda a prazo = boletos do pedido viram as parcelas da fatura e a forma de pagamento BOLETO
+    const cobranca = montarCobranca(
+      order.number,
+      order.invoices,
+      hojeNoBrasil(),
+    );
+    const pagamento = montarPagamento(
+      order.payments,
+      order.totalCents,
+      cobranca.somaCents,
+    );
 
     const itens = await Promise.all(
       order.items.map(async (item: any) => {
@@ -947,6 +1066,27 @@ export class FiscalService {
       }),
     );
 
+    const enderecoDestinatario = {
+      logradouro: logradouro || order.customer?.address || 'Rua não informada',
+      numero: order.customer?.addressNumber || numero || 'S/N',
+      complemento: order.customer?.complement || undefined,
+      bairro: order.customer?.neighborhood || 'Centro',
+      // Sem município/UF "padrão de São Paulo": o pré-flight exige os
+      // dados reais do cliente antes de qualquer transmissão.
+      codigoMunicipio: order.customer?.municipioIbge || '',
+      municipio: order.customer?.city || '',
+      uf: ufDestino,
+      cep: customerCep,
+    };
+    // A23: entrega só quando o endereço de entrega do pedido é diferente do cadastro do cliente
+    const entrega = montarEntrega(order.entregaEndereco, {
+      endereco: enderecoDestinatario,
+      cnpjCpf: customerDoc,
+    });
+    const telefone = telefoneDestinatario(order.customer?.phone);
+    const email = emailValido(order.customer?.email);
+    const volumes = montarVolumes(order);
+
     return {
       externalId: order.id,
       naturezaOperacao:
@@ -957,20 +1097,14 @@ export class FiscalService {
         cnpjCpf: customerDoc,
         razaoSocial: order.customer?.name,
         ...dadosIeDestinatario(order.customer || {}),
-        endereco: {
-          logradouro:
-            logradouro || order.customer?.address || 'Rua não informada',
-          numero: order.customer?.addressNumber || numero || 'S/N',
-          complemento: order.customer?.complement || undefined,
-          bairro: order.customer?.neighborhood || 'Centro',
-          // Sem município/UF "padrão de São Paulo": o pré-flight exige os
-          // dados reais do cliente antes de qualquer transmissão.
-          codigoMunicipio: order.customer?.municipioIbge || '',
-          municipio: order.customer?.city || '',
-          uf: ufDestino,
-          cep: customerCep,
-        },
+        ...(telefone ? { telefone } : {}),
+        ...(email ? { email } : {}),
+        endereco: enderecoDestinatario,
       },
+      ...(entrega.entrega ? { entrega: entrega.entrega } : {}),
+      ...(cobranca.cobranca ? { cobranca: cobranca.cobranca } : {}),
+      // problemas de entrega/cobrança vão para o pré-flight (não são transmitidos)
+      _problemasA23: [...entrega.problemas, ...cobranca.problemas],
       itens,
       _operacao,
       // Desconto do pedido (o serviço rateia entre os itens e fecha no centavo)
@@ -996,10 +1130,13 @@ export class FiscalService {
         valorFrete: order.deliveryFee
           ? Number((order.deliveryFee / 100).toFixed(2))
           : 0,
+        // A23: só quando o pedido tem quantidade ou espécie de volumes (transportadora: o ERP não tem cadastro)
+        ...(volumes ? { volumes } : {}),
       },
       // totalCents do pedido já inclui o frete (subtotal - desconto + frete): não somar de novo.
       pagamento: {
-        tipo: 'A_VISTA',
+        // informativo: o serviço decide à vista/a prazo pelo meio (BOLETO = a prazo)
+        tipo: cobranca.cobranca ? 'A_PRAZO' : 'A_VISTA',
         formas: pagamento.formas,
       },
       _pagamento: {
@@ -1017,7 +1154,10 @@ export class FiscalService {
    * transmitir, mantendo-os só na resposta local (preflight/tela de revisão).
    */
   private toTransmissionPayload(payload: any) {
-    const { avisosFiscais, _operacao, _pagamento, ...rest } = payload;
+    // campos só locais (revisão/pré-flight): descartados de propósito antes de transmitir
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { avisosFiscais, _operacao, _pagamento, _problemasA23, ...rest } =
+      payload;
     return {
       ...rest,
       itens: payload.itens.map((item: any) => {
@@ -1053,14 +1193,18 @@ export class FiscalService {
     };
 
     // ── Pedido ──
+    // Venda a prazo (A23): com os boletos gerados o pedido está fechado, mesmo antes de qualquer pagamento
+    const vendaAPrazo = !!payload.cobranca;
+    const aguardandoPagamento = ['CRIADO', 'AGUARDANDO_PAGAMENTO'].includes(
+      order.status,
+    );
     if (
-      ['CRIADO', 'RASCUNHO', 'AGUARDANDO_PAGAMENTO', 'CANCELADO'].includes(
-        order.status,
-      )
+      ['RASCUNHO', 'CANCELADO'].includes(order.status) ||
+      (aguardandoPagamento && !vendaAPrazo)
     ) {
       err(
         'pedido.status',
-        `Pedido no status ${order.status} — precisa estar confirmado/pago para emitir.`,
+        `Pedido no status ${order.status} — precisa estar confirmado/pago (ou com os boletos da venda a prazo gerados) para emitir.`,
       );
     }
 
@@ -1221,6 +1365,12 @@ export class FiscalService {
       } else {
         warn('pagamento', aviso);
       }
+    }
+
+    // A23: endereço de entrega incompleto e parcela vencida barram a emissão (a SEFAZ recusaria)
+    for (const p of payload._problemasA23 ?? []) {
+      if (p.severidade === 'error') err(p.campo, p.mensagem);
+      else warn(p.campo, p.mensagem);
     }
 
     return erros;

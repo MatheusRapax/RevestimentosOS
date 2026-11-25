@@ -34,6 +34,8 @@ const reais = (cents: number) => Number((cents / 100).toFixed(2));
 export function montarPagamento(
   pagamentos: PagamentoPedido[] | undefined | null,
   totalNotaCents: number,
+  /** Soma dos boletos em aberto do pedido (venda a prazo, A23): entra como BOLETO. */
+  boletosCents = 0,
 ): {
   formas: FormaPagamento[];
   fecha: boolean;
@@ -50,6 +52,9 @@ export function montarPagamento(
     const meio = MEIO_POR_METODO[p.method];
     if (!meio) continue; // método desconhecido: não inventa um meio
     porMeio.set(meio, (porMeio.get(meio) ?? 0) + p.amountCents);
+  }
+  if (boletosCents > 0) {
+    porMeio.set('BOLETO', (porMeio.get('BOLETO') ?? 0) + boletosCents);
   }
   let formas = [...porMeio.entries()].map(([meio, cents]) => ({
     meio,
