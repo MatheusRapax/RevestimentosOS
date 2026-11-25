@@ -3,10 +3,14 @@ import { enriquecerPermissao } from '../../core/rbac/permission-catalog';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import * as bcrypt from 'bcrypt';
 import { CreateTenantDto, UpdateTenantDto } from './dto/tenant.dto';
+import { FiscalService } from '../fiscal/services/fiscal.service';
 
 @Injectable()
 export class AdminService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private fiscal: FiscalService,
+  ) {}
 
   async getTenants() {
     return this.prisma.clinic.findMany({
@@ -41,7 +45,7 @@ export class AdminService {
   }
 
   async updateTenant(id: string, data: UpdateTenantDto) {
-    return this.prisma.clinic.update({
+    const loja = await this.prisma.clinic.update({
       where: { id },
       data: {
         ...(data.name && { name: data.name }),
@@ -51,6 +55,12 @@ export class AdminService {
         ...(data.isActive !== undefined && { isActive: data.isActive }),
       },
     });
+    // A23: o logo da loja vai para o serviço fiscal (DANFE); recusa volta como aviso para a tela
+    if (data.logoUrl) {
+      const avisoFiscal = await this.fiscal.avisoAoMudarDadosDaLoja(id);
+      if (avisoFiscal) return { ...loja, avisoFiscal };
+    }
+    return loja;
   }
 
   async getUsers(query?: { search?: string }) {

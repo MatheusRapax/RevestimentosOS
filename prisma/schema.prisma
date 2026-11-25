@@ -1865,6 +1865,11 @@ model ClinicFiscalConfig {
   webhookUrl          String?
   webhookRegisteredAt DateTime?
   webhookError        String?
+  // Logo da loja no serviço fiscal (A23): o logo vem de Clinic.logoUrl ou do modelo de orçamento padrão; aqui fica
+  // só o resultado do último envio (hash do que foi enviado, quando e o motivo de uma recusa).
+  logoHash          String?
+  logoEnviadoEm     DateTime?
+  logoErro          String?
 
   // Reconciliação: até quando já conferimos GET /nfe?updatedSince= deste tenant
   lastReconciledAt DateTime?

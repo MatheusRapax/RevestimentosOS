@@ -44,6 +44,14 @@ import {
   montarPagamento,
 } from './nfe-payload';
 
+/** Resultado do envio do logo da loja ao serviço fiscal (A23). */
+export interface ResultadoLogo {
+  ok: boolean;
+  acao: 'enviado' | 'removido' | 'sem-mudanca' | 'sem-logo' | 'ignorado';
+  origem?: OrigemDoLogo;
+  message?: string;
+}
+
 /** Quem está emitindo (usuário logado): vai nas informações complementares da nota. */
 export interface EmissorDaNota {
   name?: string | null;
@@ -56,6 +64,16 @@ import {
   montarIdentidadeTenant,
 } from './tenant-identity';
 import { camposA22DoPerfil, lerNumeracao } from './serie-numeracao';
+import {
+  contatosDaLoja,
+  decodificarDataUri,
+  fonteDoLogo,
+  hashDoLogo,
+  OrigemDoLogo,
+  tipoDaImagem,
+} from './logo-da-loja';
+import { promises as fsp } from 'fs';
+import * as path from 'path';
 import {
   emailValido,
   hojeNoBrasil,
@@ -202,8 +220,18 @@ export class FiscalService {
       cityCode: identidade.cityCode,
       address: identidade.address,
       environment: 'homologacao',
-      // A22: série e texto padrão da loja (Perfil do Emitente), nunca fixos no código
-      ...camposA22DoPerfil(profile, 'criar'),
+      // A22/A23: série, texto padrão e contatos da loja (Perfil do Emitente; contatos vazios vêm do modelo
+      // de orçamento padrão), nunca fixos no código
+      ...camposA22DoPerfil(
+        {
+          ...profile,
+          ...contatosDaLoja(
+            profile,
+            await this.modeloDeOrcamentoPadrao(clinicId),
+          ),
+        },
+        'criar',
+      ),
     };
 
     try {
@@ -307,11 +335,14 @@ export class FiscalService {
       // Sem webhook cadastrado o serviço não avisa de nada (A17); a falha não desfaz o certificado,
       // mas vai para a tela.
       const webhook = await this.registrarWebhook(clinicId);
+      // A23: logo da loja (Clinic.logoUrl ou o do modelo de orçamento) vai junto; recusa fica registrada
+      const logo = await this.sincronizarLogo(clinicId, { forcar: true });
 
       return {
         success: true,
         message: 'Configuração fiscal concluída com sucesso',
         webhook,
+        logo,
       };
     } catch (error: any) {
       this.logger.error(
@@ -401,9 +432,11 @@ export class FiscalService {
       },
     });
 
-    // 4. Webhook (idempotente no serviço)
+    // 4. Webhook (idempotente no serviço) e logo da loja (A23)
     const webhook = await this.registrarWebhook(clinicId);
+    const logo = await this.sincronizarLogo(clinicId, { forcar: true });
     return {
+      logo,
       success: true,
       message:
         'Certificado atualizado no cadastro fiscal que a loja já tinha (mesma empresa e numeração).',
@@ -479,7 +512,16 @@ export class FiscalService {
       uf: identidade.uf,
       cityCode: identidade.cityCode,
       address: identidade.address,
-      ...camposA22DoPerfil(profile, 'atualizar'),
+      ...camposA22DoPerfil(
+        {
+          ...profile,
+          ...contatosDaLoja(
+            profile,
+            await this.modeloDeOrcamentoPadrao(clinicId),
+          ),
+        },
+        'atualizar',
+      ),
     };
     try {
       const res = await firstValueFrom(
@@ -523,57 +565,235 @@ export class FiscalService {
     return config.nexosTenantId;
   }
 
-  /**
-   * A23: logo da loja no serviço fiscal (sai no DANFE). PNG ou JPEG até 300 KB; o serviço confere o conteúdo e
-   * recusa arquivo corrompido. O ERP não guarda a imagem: envia, consulta e apaga direto no serviço (chave mestra).
-   */
-  async enviarLogo(
-    clinicId: string,
-    arquivo:
-      | {
-          buffer: Buffer;
-          originalname?: string;
-          mimetype?: string;
-          size?: number;
-        }
-      | undefined,
-  ) {
-    if (!arquivo?.buffer?.length) {
-      throw new BadRequestException('Escolha a imagem do logo (PNG ou JPEG).');
+  /** Modelo de orçamento padrão da loja (logo e contatos de reserva, A23). */
+  private async modeloDeOrcamentoPadrao(clinicId: string) {
+    return this.prisma.quoteTemplate.findFirst({
+      where: { clinicId, isDefault: true },
+      select: { companyLogo: true, companyPhone: true, companyEmail: true },
+    });
+  }
+
+  /** Lê a imagem do logo onde ela estiver: data URI (modelo de orçamento), URL http(s) ou arquivo em uploads. */
+  private async carregarLogo(valor: string): Promise<Buffer> {
+    const dataUri = decodificarDataUri(valor);
+    if (dataUri) return dataUri.conteudo;
+    if (/^https?:\/\//i.test(valor)) {
+      const r = await firstValueFrom(
+        this.httpService.get(valor, {
+          responseType: 'arraybuffer',
+          timeout: 10000,
+          maxContentLength: 2 * 1024 * 1024,
+        }),
+      );
+      return Buffer.from(r.data);
     }
-    if (arquivo.buffer.length > 300 * 1024) {
-      throw new BadRequestException(
-        `O logo tem ${Math.ceil(arquivo.buffer.length / 1024)} KB; o limite é 300 KB. Reduza a imagem (recortada, sem margem branca) e envie de novo.`,
+    // caminho de arquivo: só dentro da pasta de uploads do ERP
+    const pasta = path.resolve(process.cwd(), 'uploads');
+    const arquivo = path.resolve(
+      pasta,
+      valor.replace(/^\/+/, '').replace(/^uploads\//, ''),
+    );
+    if (!arquivo.startsWith(pasta + path.sep)) {
+      throw new Error(
+        'o endereço do logo não é uma imagem, uma URL nem um arquivo da pasta de uploads',
       );
     }
-    const { masterApiKey, apiUrl } = this.masterCreds();
-    const tenantId = await this.tenantDaLoja(clinicId);
+    return fsp.readFile(arquivo);
+  }
+
+  /**
+   * A23: envia ao serviço fiscal o logo que a loja já tem (Clinic.logoUrl; vazio, o do modelo de orçamento
+   * padrão), por PUT /tenants/{id}/logo com a chave mestra. Só reenvia se a imagem mudou (ou `forcar`); se a loja
+   * deixou de ter logo e foi o ERP que o enviou, apaga no serviço (DELETE). Nunca lança: a recusa do serviço
+   * (formato, tamanho, arquivo corrompido) fica gravada e aparece na Configuração Fiscal.
+   */
+  async sincronizarLogo(
+    clinicId: string,
+    opcoes: { forcar?: boolean } = {},
+  ): Promise<ResultadoLogo> {
+    try {
+      return await this.enviarLogoDaLoja(clinicId, opcoes);
+    } catch (e: any) {
+      // nada do logo pode derrubar o setup nem a tela que trocou o logo
+      this.logger.error(
+        `Falha ao sincronizar o logo — clinic ${clinicId}: ${this.errMsg(e)}`,
+      );
+      return {
+        ok: false,
+        acao: 'enviado',
+        message:
+          'Não foi possível enviar o logo ao serviço fiscal: ' + this.errMsg(e),
+      };
+    }
+  }
+
+  private async enviarLogoDaLoja(
+    clinicId: string,
+    opcoes: { forcar?: boolean },
+  ): Promise<ResultadoLogo> {
+    const config = await this.prisma.clinicFiscalConfig.findUnique({
+      where: { clinicId },
+      select: { nexosTenantId: true, logoHash: true, logoErro: true },
+    });
+    const apiUrl = this.configService.get<string>('FISCAL_MICROSERVICE_URL');
+    const masterApiKey = this.configService.get<string>(
+      'FISCAL_MASTER_API_KEY',
+    );
+    if (!config?.nexosTenantId || !apiUrl || !masterApiKey) {
+      return { ok: false, acao: 'ignorado' };
+    }
+    const [clinica, modelo] = await Promise.all([
+      this.prisma.clinic.findUnique({
+        where: { id: clinicId },
+        select: { logoUrl: true },
+      }),
+      this.modeloDeOrcamentoPadrao(clinicId),
+    ]);
+    const fonte = fonteDoLogo(clinica?.logoUrl, modelo?.companyLogo);
+    const url = `${apiUrl}/tenants/${config.nexosTenantId}/logo`;
+    const headers = { 'X-API-Key': masterApiKey };
+    const gravar = (data: {
+      logoHash?: string | null;
+      logoErro: string | null;
+    }) =>
+      this.prisma.clinicFiscalConfig.update({
+        where: { clinicId },
+        data: { ...data, logoEnviadoEm: new Date() },
+      });
+
+    if (!fonte) {
+      // Sem logo na loja: só apaga no serviço o que o próprio ERP enviou
+      if (!config.logoHash) return { ok: true, acao: 'sem-logo' };
+      try {
+        await firstValueFrom(this.httpService.delete(url, { headers }));
+        await gravar({ logoHash: null, logoErro: null });
+        this.logger.log(`Logo removido do serviço fiscal — clinic ${clinicId}`);
+        return { ok: true, acao: 'removido' };
+      } catch (e: any) {
+        if (e?.response?.status === 404) {
+          await gravar({ logoHash: null, logoErro: null });
+          return { ok: true, acao: 'removido' };
+        }
+        const message =
+          'O serviço fiscal não removeu o logo: ' + this.errMsg(e);
+        await gravar({ logoErro: message });
+        return { ok: false, acao: 'removido', message };
+      }
+    }
+
+    let conteudo: Buffer;
+    try {
+      conteudo = await this.carregarLogo(fonte.valor);
+    } catch (e: any) {
+      const message = `Não foi possível ler o logo da loja (${fonte.origem === 'loja' ? 'logo da loja' : 'logo do modelo de orçamento'}): ${this.errMsg(e)}`;
+      await gravar({ logoErro: message });
+      return { ok: false, acao: 'enviado', origem: fonte.origem, message };
+    }
+    const hash = hashDoLogo(conteudo);
+    if (!opcoes.forcar && hash === config.logoHash && !config.logoErro) {
+      return { ok: true, acao: 'sem-mudanca', origem: fonte.origem };
+    }
+    const tipo = tipoDaImagem(conteudo);
     const form = new FormData();
-    form.append('file', arquivo.buffer, {
-      filename: arquivo.originalname || 'logo',
-      contentType: arquivo.mimetype || 'application/octet-stream',
+    form.append('file', conteudo, {
+      filename: tipo === 'image/jpeg' ? 'logo.jpg' : 'logo.png',
+      contentType: tipo ?? 'application/octet-stream',
     });
     try {
       await firstValueFrom(
-        this.httpService.put(`${apiUrl}/tenants/${tenantId}/logo`, form, {
-          headers: { ...form.getHeaders(), 'X-API-Key': masterApiKey },
-          maxBodyLength: 1024 * 1024,
+        this.httpService.put(url, form, {
+          headers: { ...form.getHeaders(), ...headers },
+          maxBodyLength: 4 * 1024 * 1024,
         }),
       );
     } catch (e: any) {
       const status = e?.response?.status;
-      throw new BadRequestException(
+      const message =
         status === 413
-          ? 'O serviço fiscal recusou o logo: arquivo grande demais (limite de 300 KB).'
+          ? `O serviço fiscal recusou o logo: arquivo grande demais (${Math.ceil(conteudo.length / 1024)} KB; o limite é 300 KB). Troque o logo da loja por uma imagem menor, recortada e sem margem branca.`
           : (e?.response
               ? 'O serviço fiscal recusou o logo: '
-              : 'O serviço fiscal não respondeu: ') + this.errMsg(e),
-      );
+              : 'O serviço fiscal não respondeu ao envio do logo: ') +
+            this.errMsg(e);
+      await gravar({ logoErro: message });
+      this.logger.warn(`Logo recusado — clinic ${clinicId}: ${message}`);
+      return { ok: false, acao: 'enviado', origem: fonte.origem, message };
     }
+    await gravar({ logoHash: hash, logoErro: null });
     this.logger.log(
-      `Logo da loja enviado ao serviço fiscal — clinic ${clinicId}`,
+      `Logo da loja (${fonte.origem}) enviado ao serviço fiscal — clinic ${clinicId}`,
     );
-    return { ok: true };
+    return { ok: true, acao: 'enviado', origem: fonte.origem };
+  }
+
+  /**
+   * A23: a loja trocou o logo ou o modelo de orçamento padrão: reenvia o logo e os contatos ao serviço fiscal.
+   * Nunca lança (quem chama é a tela da loja ou do modelo); o resultado volta para a tela.
+   */
+  async aoMudarDadosDaLoja(clinicId: string) {
+    const logo = await this.sincronizarLogo(clinicId);
+    let contatos: { ok: boolean; skipped?: boolean; message?: string } = {
+      ok: false,
+      skipped: true,
+    };
+    const config = await this.prisma.clinicFiscalConfig.findUnique({
+      where: { clinicId },
+      select: { nexosTenantId: true },
+    });
+    if (config?.nexosTenantId) {
+      try {
+        await this.syncTenantFromProfile(clinicId);
+        contatos = { ok: true };
+      } catch (e: any) {
+        contatos = { ok: false, message: this.errMsg(e) };
+      }
+    }
+    return { logo, contatos };
+  }
+
+  /**
+   * Mensagem para a tela que mudou o logo/modelo de orçamento quando o serviço recusou algo (null se deu certo
+   * ou se a loja ainda não tem cadastro no serviço).
+   */
+  async avisoAoMudarDadosDaLoja(clinicId: string): Promise<string | null> {
+    try {
+      const { logo, contatos } = await this.aoMudarDadosDaLoja(clinicId);
+      const avisos: string[] = [];
+      if (!logo.ok && logo.message) avisos.push(logo.message);
+      if (!contatos.ok && !contatos.skipped && contatos.message)
+        avisos.push(
+          'Telefone e e-mail da loja não foram atualizados no serviço fiscal: ' +
+            contatos.message,
+        );
+      return avisos.length ? avisos.join(' ') : null;
+    } catch (e: any) {
+      this.logger.warn(
+        `Falha ao sincronizar dados da loja — clinic ${clinicId}: ${this.errMsg(e)}`,
+      );
+      return null;
+    }
+  }
+
+  /** A23: estado do logo para a Configuração Fiscal (de onde vem, último envio e recusa). */
+  async estadoDoLogo(clinicId: string) {
+    const [config, clinica, modelo] = await Promise.all([
+      this.prisma.clinicFiscalConfig.findUnique({
+        where: { clinicId },
+        select: { logoEnviadoEm: true, logoErro: true, logoHash: true },
+      }),
+      this.prisma.clinic.findUnique({
+        where: { id: clinicId },
+        select: { logoUrl: true },
+      }),
+      this.modeloDeOrcamentoPadrao(clinicId),
+    ]);
+    const fonte = fonteDoLogo(clinica?.logoUrl, modelo?.companyLogo);
+    return {
+      origem: fonte?.origem ?? null,
+      enviadoEm: config?.logoEnviadoEm ?? null,
+      enviadoPeloErp: !!config?.logoHash,
+      erro: config?.logoErro ?? null,
+    };
   }
 
   /** A23: imagem do logo que está no serviço (para a tela), ou null se não houver. */
@@ -600,24 +820,6 @@ export class FiscalService {
           this.errMsg(e),
       );
     }
-  }
-
-  /** A23: remove o logo da loja no serviço. */
-  async removerLogo(clinicId: string) {
-    const { masterApiKey, apiUrl } = this.masterCreds();
-    const tenantId = await this.tenantDaLoja(clinicId);
-    try {
-      await firstValueFrom(
-        this.httpService.delete(`${apiUrl}/tenants/${tenantId}/logo`, {
-          headers: { 'X-API-Key': masterApiKey },
-        }),
-      );
-    } catch (e: any) {
-      throw new BadRequestException(
-        'O serviço fiscal não removeu o logo: ' + this.errMsg(e),
-      );
-    }
-    return { ok: true };
   }
 
   /**

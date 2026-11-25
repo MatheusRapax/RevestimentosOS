@@ -1,7 +1,5 @@
-import { BadRequestException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { of, throwError } from 'rxjs';
 import {
   emailValido,
   hojeNoBrasil,
@@ -267,87 +265,6 @@ describe('A23: contatos e logo da loja', () => {
     expect(await erros({ telefone: '', email: '' })).toEqual([]);
     expect(await erros({ telefone: '3221-0000' })).toEqual(['telefone']);
     expect(await erros({ email: 'loja.com' })).toEqual(['email']);
-  });
-
-  function servico() {
-    const prisma: any = {
-      clinicFiscalConfig: {
-        findUnique: jest.fn().mockResolvedValue({ nexosTenantId: 't1' }),
-      },
-    };
-    const http: any = { put: jest.fn(), get: jest.fn(), delete: jest.fn() };
-    const env: Record<string, string> = {
-      FISCAL_MASTER_API_KEY: 'master',
-      FISCAL_MICROSERVICE_URL: 'http://fiscal/api/v1',
-    };
-    return {
-      service: new FiscalService(
-        prisma,
-        http,
-        { get: (k: string) => env[k] } as any,
-        {} as any,
-        {} as any,
-      ),
-      http,
-    };
-  }
-
-  it('logo: PUT /tenants/{id}/logo multipart no campo file, com a chave mestra', async () => {
-    const { service, http } = servico();
-    http.put.mockReturnValue(of({ status: 204 }));
-    await service.enviarLogo('c1', {
-      buffer: Buffer.from('png'),
-      originalname: 'logo.png',
-      mimetype: 'image/png',
-    });
-    const [url, form, opcoes] = http.put.mock.calls[0];
-    expect(url).toBe('http://fiscal/api/v1/tenants/t1/logo');
-    expect(opcoes.headers['X-API-Key']).toBe('master');
-    expect(opcoes.headers['content-type']).toMatch(/multipart\/form-data/);
-    expect(form.getBuffer().toString()).toMatch(
-      /name="file"; filename="logo.png"/,
-    );
-  });
-
-  it('logo acima de 300 KB: recusado no ERP, sem chamar o serviço', async () => {
-    const { service, http } = servico();
-    await expect(
-      service.enviarLogo('c1', { buffer: Buffer.alloc(301 * 1024) }),
-    ).rejects.toThrow(/limite é 300 KB/);
-    expect(http.put).not.toHaveBeenCalled();
-  });
-
-  it('recusa do serviço (arquivo inválido) aparece para o operador', async () => {
-    const { service, http } = servico();
-    http.put.mockReturnValue(
-      throwError(() => ({
-        response: {
-          status: 400,
-          data: {
-            message:
-              'Formato de logo inválido. Envie apenas PNG ou JPEG, identificado pelo conteúdo do arquivo.',
-          },
-        },
-      })),
-    );
-    const erro = await service
-      .enviarLogo('c1', { buffer: Buffer.from('gif') })
-      .catch((e) => e);
-    expect(erro).toBeInstanceOf(BadRequestException);
-    expect(erro.message).toBe(
-      'O serviço fiscal recusou o logo: Formato de logo inválido. Envie apenas PNG ou JPEG, identificado pelo conteúdo do arquivo.',
-    );
-  });
-
-  it('sem logo no serviço (404): null; remover chama DELETE', async () => {
-    const { service, http } = servico();
-    http.get.mockReturnValue(throwError(() => ({ response: { status: 404 } })));
-    expect(await service.obterLogo('c1')).toBeNull();
-    http.delete.mockReturnValue(of({ status: 204 }));
-    await service.removerLogo('c1');
-    expect(http.delete.mock.calls[0][0]).toBe(
-      'http://fiscal/api/v1/tenants/t1/logo',
-    );
   });
 });
 

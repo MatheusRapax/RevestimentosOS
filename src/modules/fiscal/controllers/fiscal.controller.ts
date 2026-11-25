@@ -5,7 +5,6 @@ import {
   Param,
   Post,
   Put,
-  Delete,
   UseGuards,
   Logger,
   Query,
@@ -204,19 +203,18 @@ export class FiscalController {
     return res.send(logo.conteudo);
   }
 
-  @Put('logo')
+  /** A23: de onde vem o logo da loja, último envio ao serviço fiscal e o motivo de uma recusa. */
+  @Get('logo/estado')
   @Permissions(PERMISSIONS.FISCAL_CONFIG)
-  @UseInterceptors(
-    FileInterceptor('file', { limits: { fileSize: 2 * 1024 * 1024 } }),
-  )
-  async enviarLogo(@UploadedFile() file: Express.Multer.File, @Req() req: any) {
-    return this.fiscalService.enviarLogo(req.clinicId, file);
+  async estadoDoLogo(@Req() req: any) {
+    return this.fiscalService.estadoDoLogo(req.clinicId);
   }
 
-  @Delete('logo')
+  /** A23: reenvia ao serviço fiscal o logo que a loja já tem (logo da loja ou do modelo de orçamento). */
+  @Post('logo/sincronizar')
   @Permissions(PERMISSIONS.FISCAL_CONFIG)
-  async removerLogo(@Req() req: any) {
-    return this.fiscalService.removerLogo(req.clinicId);
+  async sincronizarLogo(@Req() req: any) {
+    return this.fiscalService.sincronizarLogo(req.clinicId, { forcar: true });
   }
 
   /** A22: numeração da NF-e no serviço (último e próximo número por ambiente e série). */

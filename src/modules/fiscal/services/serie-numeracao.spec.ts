@@ -39,6 +39,8 @@ function build(opts: { config?: any; perfil?: any } = {}) {
       upsert: jest.fn().mockResolvedValue({}),
       update: jest.fn().mockResolvedValue({}),
     },
+    quoteTemplate: { findFirst: jest.fn().mockResolvedValue(null) },
+
     fiscalProfile: {
       findUnique: jest
         .fn()
