@@ -1491,12 +1491,13 @@ const GROUPS: Group[] = [
                         body: (
                             <>
                                 O <b>Telefone da loja</b> (com DDD) sai na nota, nos dados do emitente; o <b>E-mail da loja</b>
-                                sai no DANFE. Os dois vão para o serviço fiscal ao clicar em <b>Salvar Perfil</b>. O logo vai
-                                pelo cartão <b>Logo da loja no DANFE</b>: PNG ou JPEG até 300 KB. Use o logo{' '}
-                                <b>recortado, sem margem branca</b> em volta, porque ele fica pequeno no cabeçalho do DANFE.
-                                Se o arquivo for recusado (não é imagem, está corrompido ou é grande demais), o motivo
-                                aparece na tela. Telefone e e-mail do <b>cliente</b> também vão na nota quando estão no
-                                cadastro dele.
+                                sai no DANFE. Vazios no Perfil do Emitente, valem os do <b>modelo de orçamento padrão</b>. O
+                                logo do DANFE é o logo que a loja já tem (ou, se ela não tiver, o do modelo de orçamento
+                                padrão): o sistema envia sozinho ao serviço fiscal quando ele é trocado. Use PNG ou JPEG de até
+                                300 KB, <b>recortado, sem margem branca</b>. Se o serviço recusar a imagem, o motivo aparece ao
+                                salvar o modelo e no cartão <b>Logo da loja no DANFE</b> da Configuração Fiscal, que também tem
+                                o botão <b>Enviar de novo</b>. Telefone e e-mail do <b>cliente</b> também vão na nota quando
+                                estão no cadastro dele.
                             </>
                         ),
                     },

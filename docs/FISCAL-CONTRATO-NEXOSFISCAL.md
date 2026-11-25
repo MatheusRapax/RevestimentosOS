@@ -112,12 +112,19 @@ Quando o contrato mudar, o NexosFiscal registra em `AJUSTES_ERP.md` e este doc �
 
 Tudo opcional: sem o dado no cadastro ou no pedido, o campo não vai e a nota sai como antes. Nada fixo no código.
 
-- **Loja (Perfil do Emitente):** `telefone` (10 ou 11 dígitos; aceita máscara na tela) e `email` vão no `POST /tenants`
-  e no `PUT /tenants/{id}`, com a mesma regra do texto padrão: `null` (nunca preenchido no ERP) não vai; apagado vai
-  `""` e limpa no serviço. O **logo** não fica no ERP: `PUT/GET/DELETE /fiscal/logo` repassam para
-  `PUT/GET/DELETE /tenants/{id}/logo` com a chave mestra (multipart, campo `file`). O ERP recusa antes arquivo acima de
-  300 KB; a recusa do serviço (não é PNG/JPEG, corrompido) aparece na tela. A tela recomenda o logo recortado, sem
-  margem branca.
+- **Telefone e e-mail da loja:** os do Perfil do Emitente; o que estiver vazio lá vem do **modelo de orçamento
+  padrão** (`companyPhone`/`companyEmail`, só se válidos: telefone 10–11 dígitos, aceita +55). Vão no `POST /tenants`
+  e no `PUT /tenants/{id}`; `null` (nunca preenchido e sem reserva) não vai; apagado no perfil, sem reserva, vai `""`.
+- **Logo da loja (sem campo novo):** vale o `Clinic.logoUrl`; se vazio, o `companyLogo` do modelo de orçamento padrão
+  (data URI em base64, URL http(s) ou arquivo da pasta de uploads). O ERP envia por `PUT /tenants/{id}/logo`
+  (multipart, campo `file`, chave mestra) **no setup** (e no reenvio do certificado) e **sempre que o logo muda**:
+  quando o super admin troca o logo da loja e quando o modelo de orçamento padrão é criado, alterado, trocado ou
+  excluído (os contatos são reenviados junto). Só reenvia se a imagem mudou (hash em `ClinicFiscalConfig.logoHash`).
+  Sem logo na loja: `DELETE`, mas só se foi o ERP que enviou (um logo cadastrado direto no serviço não é apagado).
+- **Recusa do logo aparece na tela:** formato, tamanho ou arquivo corrompido ficam em `ClinicFiscalConfig.logoErro` e
+  aparecem no cartão **Logo da loja no DANFE** da Configuração Fiscal (com o botão **Enviar de novo**,
+  `POST /fiscal/logo/sincronizar`); a tela do modelo de orçamento e a da loja (admin) mostram o aviso na hora de salvar.
+  A sincronização nunca derruba o setup nem o salvamento.
 - **Série do perfil (correção do A22):** passou a ser opcional e os perfis existentes ficaram sem série. O padrão 1, que
   nunca foi escolhido por ninguém, sobrescreveria a série que a loja tem no serviço (a MOSAIC usa a 10). Vazio = vale a
   do serviço.

@@ -163,7 +163,7 @@ Painel separado: **Lojas (tenants)**, **Usuários**, **Auditoria global**, **Pap
 | Deduplicação de emissão | O serviço fiscal deduplica por pedido; reenvio não gera segunda nota | ✅ |
 | Venda a prazo em parcelas | “Gerar boletos (a prazo)” no pedido: parcelas com vencimentos e valores ajustáveis; cada boleto sai na nota como duplicata (001, 002…) e o pedido com boletos já pode emitir | 🟡 |
 | Entrega e volumes na nota | Cartão “Dados da nota fiscal” no pedido: entrega em outro endereço (com o recebedor, se for outra pessoa) e volumes; vão na NF-e | 🟡 |
-| Logo e contatos da loja na nota | Telefone e e-mail no Perfil do Emitente; logo enviado ao serviço fiscal e mostrado no DANFE; telefone e e-mail do cliente também vão | 🟡 |
+| Logo e contatos da loja na nota | O logo que a loja já tem (ou o do modelo de orçamento padrão) vai sozinho para o DANFE no setup e sempre que é trocado; telefone e e-mail do Perfil do Emitente (ou do modelo); recusa da imagem aparece na tela; telefone e e-mail do cliente também vão | 🟡 |
 | Nota com pedido, vendedor e produto completos | Informações complementares com “Pedido – Vendedor (código-nome) – Usuário” antes das observações; item com o SKU, descrição com marca, referência e lote/validade (até 120 caracteres) | 🟡 |
 | Código do vendedor na loja | Coluna Código em Usuários (único por loja), usado na nota fiscal | 🟡 |
 | Série, texto padrão e numeração da NF-e | Série (0 a 889) e texto padrão das informações complementares no Perfil do Emitente, enviados ao serviço fiscal; cartão com o último e o próximo número por ambiente e série e a ação “Definir próximo número” (para continuar a numeração de outro sistema) | 🟡 |
