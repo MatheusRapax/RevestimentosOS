@@ -343,7 +343,8 @@ const GROUPS: Group[] = [
                     <>Falta material? <b>Aguardar Material</b> e siga o <A href="#fluxo-compra">fluxo B</A>.</>,
                     <>Estoque reservado → <b>Marcar como Pronto</b>.</>,
                     <>Retirada na loja → <b>Retirado na Loja</b>. Entrega → agende em <A href="#entregas">Expedição</A> (o status do pedido muda sozinho).</>,
-                    <><b>Gerar Boleto</b> (aba Financeiro) só para pedido <b>não pago</b>; não gera duplicado.</>,
+                    <><b>Venda a prazo:</b> na aba Financeiro, <b>Gerar boletos (a prazo)</b> (só para pedido <b>não pago</b>). Escolha quantas parcelas, o 1º vencimento e o intervalo em dias; dá para ajustar o valor e a data de cada parcela. A soma tem que dar o total do pedido e nenhum vencimento pode ser no passado. Cada boleto sai na nota fiscal como uma parcela (duplicata 001, 002…), e o pedido com boletos já pode emitir a nota, mesmo antes do pagamento.</>,
+                    <>Entrega em outro endereço (obra, por exemplo) ou volumes na nota: aba do pedido → cartão <b>Dados da nota fiscal</b> → <b>Editar</b>. Marque <i>Entregar em endereço diferente do cadastro do cliente</i> e preencha o endereço com o código IBGE; se quem recebe for outra pessoa, informe também o documento e o nome dela. Em <b>Volumes</b>, a quantidade, a espécie (ex.: caixa), a marca e os pesos. Tudo opcional.</>,
                 ],
             },
             {
@@ -1480,7 +1481,22 @@ const GROUPS: Group[] = [
                                 de cada série, por ambiente. Para continuar a numeração do outro sistema, escolha o ambiente e
                                 a série, informe em <b>Próximo número</b> o número seguinte à última nota autorizada lá e
                                 clique em <b>Definir próximo número</b>. O serviço recusa número igual ou menor que um já
-                                usado, e o motivo aparece na tela.
+                                usado, e o motivo aparece na tela. A série vazia no perfil vale a que já está no serviço.
+                            </>
+                        ),
+                    },
+                    {
+                        tone: 'info',
+                        label: 'Telefone, e-mail e logo da loja',
+                        body: (
+                            <>
+                                O <b>Telefone da loja</b> (com DDD) sai na nota, nos dados do emitente; o <b>E-mail da loja</b>
+                                sai no DANFE. Os dois vão para o serviço fiscal ao clicar em <b>Salvar Perfil</b>. O logo vai
+                                pelo cartão <b>Logo da loja no DANFE</b>: PNG ou JPEG até 300 KB. Use o logo{' '}
+                                <b>recortado, sem margem branca</b> em volta, porque ele fica pequeno no cabeçalho do DANFE.
+                                Se o arquivo for recusado (não é imagem, está corrompido ou é grande demais), o motivo
+                                aparece na tela. Telefone e e-mail do <b>cliente</b> também vão na nota quando estão no
+                                cadastro dele.
                             </>
                         ),
                     },

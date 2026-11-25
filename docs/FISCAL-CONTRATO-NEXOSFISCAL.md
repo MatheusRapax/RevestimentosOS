@@ -20,6 +20,7 @@ Quando o contrato mudar, o NexosFiscal registra em `AJUSTES_ERP.md` e este doc �
 | A5 carta de correção, A6 inutilização | **Não implementados** (ver `FISCAL-PENDENCIAS.md`) | — |
 | A8 perfil do emitente | Tratado à parte (`syncTenantFromProfile`) | — |
 | A16 a A21 | Aviso de certificado, cadastro do webhook, certificado na revisão, reenvio sem criar empresa, troca de ambiente no serviço, `JWT_SECRET` obrigatória | seções abaixo |
+| A23 dados opcionais | Telefone, e-mail e logo da loja; telefone/e-mail do cliente; `entrega` quando o pedido tem outro endereço; `cobranca` com os boletos como parcelas; `frete.volumes` | `nfe-a23.ts`, `fiscal.service.ts` |
 | A22 série e numeração | Série e texto padrão do Perfil do Emitente no setup e na sincronização; numeração por ambiente e série e “Definir próximo número”; 409 de CNPJ repetido vira erro | `serie-numeracao.ts`, `fiscal.service.ts` |
 
 ## Campos novos no banco (`FiscalDocument`)
@@ -106,6 +107,40 @@ Quando o contrato mudar, o NexosFiscal registra em `AJUSTES_ERP.md` e este doc �
   certificado. Senha errada ou arquivo recusado não perdem o tenant: o próximo envio cai no reenvio acima. Se uma
   tentativa criou o tenant e não chegou a gerar a chave, a próxima gera a chave para o mesmo tenant.
 - CNPJ do perfil diferente do tenant, ou tenant que não existe mais no serviço: erro, nada é recriado.
+
+## Logo, contatos, entrega, parcelas e volumes (A23)
+
+Tudo opcional: sem o dado no cadastro ou no pedido, o campo não vai e a nota sai como antes. Nada fixo no código.
+
+- **Loja (Perfil do Emitente):** `telefone` (10 ou 11 dígitos; aceita máscara na tela) e `email` vão no `POST /tenants`
+  e no `PUT /tenants/{id}`, com a mesma regra do texto padrão: `null` (nunca preenchido no ERP) não vai; apagado vai
+  `""` e limpa no serviço. O **logo** não fica no ERP: `PUT/GET/DELETE /fiscal/logo` repassam para
+  `PUT/GET/DELETE /tenants/{id}/logo` com a chave mestra (multipart, campo `file`). O ERP recusa antes arquivo acima de
+  300 KB; a recusa do serviço (não é PNG/JPEG, corrompido) aparece na tela. A tela recomenda o logo recortado, sem
+  margem branca.
+- **Série do perfil (correção do A22):** passou a ser opcional e os perfis existentes ficaram sem série. O padrão 1, que
+  nunca foi escolhido por ninguém, sobrescreveria a série que a loja tem no serviço (a MOSAIC usa a 10). Vazio = vale a
+  do serviço.
+- **Destinatário:** `telefone` (só dígitos, 6 a 14) e `email` do cadastro do cliente, só quando válidos.
+- **Entrega:** o pedido guarda um endereço de entrega estruturado (`Order.entregaEndereco`, cartão **Dados da nota
+  fiscal** no pedido, `PATCH /orders/:id/dados-da-nota`). Vai `entrega { endereco }` só quando é diferente do endereço
+  do cliente. `cnpjCpf`/`nome`/`ie` só quando quem recebe é outra pessoa; com o próprio cliente contribuinte o serviço
+  usa a IE dele (cStat 176). Endereço incompleto (sem IBGE, UF, CEP…) barra no pré-flight.
+- **Cobrança (venda a prazo):** os **boletos** do pedido (não cancelados) são as parcelas. `numeroFatura` = número do
+  pedido; `valorOriginal` = `valorLiquido` = soma das parcelas; `desconto` 0 (o desconto do pedido já está nos itens);
+  `parcelas [{ vencimento, valor }]` em ordem de vencimento, **sem número** (o serviço numera 001, 002…; cStat 852). A
+  forma de pagamento vira `BOLETO` (a prazo). Parcela vencida barra no pré-flight. Para gerar os boletos em parcelas:
+  `POST /finance/invoices { orderId, parcelas: [{ dueDate, amountCents }] }`, com soma igual ao total, vencimentos em
+  ordem e a partir de hoje. O ERP só tem boleto como meio a prazo (não há duplicata nem crediário no cadastro).
+- **Venda a prazo pode emitir antes do pagamento:** pedido em "Criado" ou "Aguardando pagamento" com boletos gerados
+  passa no pré-flight; sem boletos, continua bloqueado.
+- **Volumes:** o pedido guarda quantidade, espécie, marca e pesos (`Order.volumes*`, `pesoBrutoKg`, `pesoLiquidoKg`).
+  `frete.volumes` só vai com quantidade ou espécie.
+- **Não enviados:** `frete.transportadora` (o ERP não tem cadastro de transportadora para pedidos) e
+  `itens[].valorAproximadoTributos` (o ERP não tem a tabela do IBPT).
+- Teste real (homologação, 2026-11-25): NF-e nº 4, série 10, pedido #63, autorizada pela SEFAZ-MA com duas duplicatas
+  (001 e 002), entrega em outro endereço com a IE do cliente, volumes, telefone do emitente e do destinatário e e-mail do
+  destinatário; DANFE com logo, fatura/duplicatas, local de entrega e volumes.
 
 ## Dados de cada item e informações complementares (2026-11-25)
 
