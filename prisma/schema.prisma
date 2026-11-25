@@ -1892,9 +1892,14 @@ model FiscalProfile {
   uf            String? // 2 letras
   cep           String? // 8 dígitos
 
-  // Numeração / séries (informativo; hoje o NexosFiscal fixa série 1)
+  // Série da NF-e da loja (0 a 889), enviada ao NexosFiscal no setup e na sincronização (A22).
+  // O próximo número fica no serviço (PUT /tenants/{id}/numeracao), não aqui.
   serieNfe  Int @default(1)
   serieNfce Int @default(1)
+
+  // Texto que abre as informações complementares (infCpl) de toda nota da loja, antes das
+  // observações do pedido (A22). Até 1000 caracteres. null = nunca definido no ERP; "" = limpo.
+  informacoesComplementaresPadrao String?
 
   // NFC-e (modelo 65) — fluxo ainda não implementado
   cscId    String?
