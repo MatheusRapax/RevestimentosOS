@@ -14,6 +14,8 @@ import { Badge } from '@/components/ui/badge';
 import { Loader2, CheckCircle2, AlertCircle, Search } from 'lucide-react';
 import { fetchCnpjInfo } from '@/lib/brasil-api';
 import { WebhookFiscalCard } from '@/components/fiscal/webhook-fiscal-card';
+import { NumeracaoNfeCard } from '@/components/fiscal/numeracao-nfe-card';
+import { Textarea } from '@/components/ui/textarea';
 
 /** O cadastro do webhook (A17) falhou? Avisa o operador, sem esconder que o resto deu certo. */
 function avisarFalhaDoWebhook(webhook: { ok?: boolean; skipped?: boolean; message?: string } | undefined, contexto: string) {
@@ -58,6 +60,7 @@ const EMPTY_PROFILE = {
     logradouro: '', numero: '', complemento: '', bairro: '',
     municipioIbge: '', municipioNome: '', uf: '', cep: '',
     serieNfe: '1',
+    informacoesComplementaresPadrao: '',
 };
 
 export function FiscalSettingsForm({ clinicId }: FiscalSettingsFormProps) {
@@ -207,6 +210,12 @@ export function FiscalSettingsForm({ clinicId }: FiscalSettingsFormProps) {
         try {
             const body: Record<string, unknown> = {};
             for (const [k, v] of Object.entries(profile)) {
+                // Texto padrão (A22): vai quando tem conteúdo ou quando foi apagado (vazio limpa no serviço).
+                // Se nunca foi preenchido aqui, não vai, para não apagar um texto cadastrado direto no serviço.
+                if (k === 'informacoesComplementaresPadrao') {
+                    if (v !== '' || (savedProfile?.informacoesComplementaresPadrao ?? '') !== '') body[k] = v ?? '';
+                    continue;
+                }
                 if (v === '' || v == null) continue;
                 if (k === 'crt' || k === 'serieNfe' || k === 'serieNfce') body[k] = Number(v);
                 else body[k] = v;
@@ -458,6 +467,7 @@ export function FiscalSettingsForm({ clinicId }: FiscalSettingsFormProps) {
                         </div>
                     )}
                     {settings?.hasCertificate && <WebhookFiscalCard key={settings.webhookRegisteredAt ?? 'sem'} clinicId={clinicId} />}
+                    {settings?.hasCertificate && <NumeracaoNfeCard clinicId={clinicId} />}
                     <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border">
                         <div className="space-y-1">
                             <p className="font-medium text-sm">Fonte das Credenciais</p>
@@ -526,9 +536,25 @@ export function FiscalSettingsForm({ clinicId }: FiscalSettingsFormProps) {
                             <Input value={profile.cnae} onChange={(e) => setProfile({ ...profile, cnae: e.target.value })} placeholder="Opcional" />
                         </div>
                         <div className="space-y-2">
-                            <Label>Série NF-e</Label>
-                            <Input type="number" min={1} value={profile.serieNfe} onChange={(e) => setProfile({ ...profile, serieNfe: e.target.value })} />
+                            <Label>Série da NF-e <span className="text-xs text-gray-400">(0 a 889)</span></Label>
+                            <Input type="number" min={0} max={889} value={profile.serieNfe} onChange={(e) => setProfile({ ...profile, serieNfe: e.target.value })} />
+                            <p className="text-[11px] text-gray-500">Série em que a loja emite. Se já emite por outro sistema, use a mesma série de lá.</p>
                         </div>
+                    </div>
+
+                    <div className="space-y-2">
+                        <Label>Texto padrão das informações complementares</Label>
+                        <Textarea
+                            rows={3}
+                            maxLength={1000}
+                            value={profile.informacoesComplementaresPadrao}
+                            onChange={(e) => setProfile({ ...profile, informacoesComplementaresPadrao: e.target.value })}
+                            placeholder="Texto que sai em toda nota da loja, antes das observações do pedido (ex.: a mensagem exigida para o regime tributário)."
+                        />
+                        <p className="text-[11px] text-gray-500 flex justify-between gap-2">
+                            <span>Vai no começo das informações complementares de toda NF-e. Deixe vazio para não usar.</span>
+                            <span className="tabular-nums">{profile.informacoesComplementaresPadrao.length}/1000</span>
+                        </p>
                     </div>
 
                     <div className="border-t pt-4">
