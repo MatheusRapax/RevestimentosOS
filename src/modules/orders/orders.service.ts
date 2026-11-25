@@ -3,6 +3,7 @@ import {
   BadRequestException,
   InternalServerErrorException,
   HttpException,
+  NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { SalesScope, filtroDoVendedor } from '../../core/rbac/sales-scope';
@@ -11,7 +12,9 @@ import {
   OrderStatus,
   PurchaseOrderStatus,
   PaymentMethod,
+  Prisma,
 } from '@prisma/client';
+import { DadosDaNotaDto } from './dto/dados-da-nota.dto';
 
 import { StockAllocationService } from '../stock/services/stock-allocation.service';
 import { StockExitService } from '../stock/stock-exit.service';
@@ -484,6 +487,83 @@ export class OrdersService {
         deliveryDate: data.deliveryDate
           ? new Date(data.deliveryDate)
           : undefined,
+      },
+    });
+  }
+
+  /**
+   * Dados que vão na NF-e além dos itens (A23): endereço de entrega diferente do cadastro do cliente e volumes.
+   * Campo ausente não muda; null apaga. Com entrega, o resumo em `deliveryAddress` acompanha.
+   */
+  async salvarDadosDaNota(clinicId: string, id: string, dto: DadosDaNotaDto) {
+    const pedido = await this.prisma.order.findFirst({
+      where: { id, clinicId },
+      select: { id: true },
+    });
+    if (!pedido) throw new NotFoundException('Pedido não encontrado');
+
+    const texto = (v: string | null | undefined) =>
+      v === undefined ? undefined : v?.trim() ? v.trim() : null;
+    const data: Prisma.OrderUpdateInput = {};
+    if (dto.entregaEndereco !== undefined) {
+      const e = dto.entregaEndereco;
+      if (e === null) {
+        data.entregaEndereco = Prisma.DbNull;
+      } else {
+        const endereco = {
+          logradouro: e.logradouro.trim(),
+          numero: e.numero?.trim() || 'S/N',
+          ...(e.complemento?.trim()
+            ? { complemento: e.complemento.trim() }
+            : {}),
+          bairro: e.bairro.trim(),
+          municipio: e.municipio.trim(),
+          codigoMunicipio: e.codigoMunicipio,
+          uf: e.uf.toUpperCase(),
+          cep: e.cep.replace(/\D/g, ''),
+          ...(e.cnpjCpf?.replace(/\D/g, '')
+            ? { cnpjCpf: e.cnpjCpf.replace(/\D/g, '') }
+            : {}),
+          ...(e.nome?.trim() ? { nome: e.nome.trim() } : {}),
+          ...(e.ie?.trim()
+            ? {
+                ie:
+                  e.ie.trim().toUpperCase() === 'ISENTO'
+                    ? 'ISENTO'
+                    : e.ie.replace(/\D/g, ''),
+              }
+            : {}),
+        };
+        data.entregaEndereco = endereco;
+        data.deliveryAddress =
+          `${endereco.logradouro}, ${endereco.numero}` +
+          (endereco.complemento ? ` - ${endereco.complemento}` : '') +
+          ` - ${endereco.bairro}, ${endereco.municipio}/${endereco.uf} - CEP ${endereco.cep}`;
+      }
+    }
+    if (dto.volumesQuantidade !== undefined)
+      data.volumesQuantidade = dto.volumesQuantidade || null;
+    if (dto.volumesEspecie !== undefined)
+      data.volumesEspecie = texto(dto.volumesEspecie);
+    if (dto.volumesMarca !== undefined)
+      data.volumesMarca = texto(dto.volumesMarca);
+    if (dto.pesoBrutoKg !== undefined)
+      data.pesoBrutoKg = dto.pesoBrutoKg || null;
+    if (dto.pesoLiquidoKg !== undefined)
+      data.pesoLiquidoKg = dto.pesoLiquidoKg || null;
+
+    return this.prisma.order.update({
+      where: { id },
+      data,
+      select: {
+        id: true,
+        deliveryAddress: true,
+        entregaEndereco: true,
+        volumesQuantidade: true,
+        volumesEspecie: true,
+        volumesMarca: true,
+        pesoBrutoKg: true,
+        pesoLiquidoKg: true,
       },
     });
   }
