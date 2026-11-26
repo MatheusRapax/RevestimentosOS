@@ -16,6 +16,7 @@ import { fetchCnpjInfo } from '@/lib/brasil-api';
 import { WebhookFiscalCard } from '@/components/fiscal/webhook-fiscal-card';
 import { NumeracaoNfeCard } from '@/components/fiscal/numeracao-nfe-card';
 import { LogoLojaCard } from '@/components/fiscal/logo-loja-card';
+import { RegrasPisCofinsCard } from '@/components/fiscal/regras-pis-cofins-card';
 import { Textarea } from '@/components/ui/textarea';
 
 /** O cadastro do webhook (A17) falhou? Avisa o operador, sem esconder que o resto deu certo. */
@@ -478,6 +479,7 @@ export function FiscalSettingsForm({ clinicId }: FiscalSettingsFormProps) {
                     {settings?.hasCertificate && <WebhookFiscalCard key={settings.webhookRegisteredAt ?? 'sem'} clinicId={clinicId} />}
                     {settings?.hasCertificate && <NumeracaoNfeCard clinicId={clinicId} />}
                     {settings?.hasCertificate && <LogoLojaCard clinicId={clinicId} />}
+                    <RegrasPisCofinsCard clinicId={clinicId} />
                     <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border">
                         <div className="space-y-1">
                             <p className="font-medium text-sm">Fonte das Credenciais</p>
