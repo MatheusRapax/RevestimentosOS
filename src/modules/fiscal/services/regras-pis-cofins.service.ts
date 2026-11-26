@@ -10,6 +10,9 @@ import {
   RegraPisCofinsDto,
 } from '../dto/regra-pis-cofins.dto';
 
+const pct = (v: number) =>
+  `${v.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}%`;
+
 /** Início do dia em Brasília (UTC-3) para uma data AAAA-MM-DD. */
 export const inicioDoDia = (d: string) => new Date(`${d}T00:00:00-03:00`);
 /** Último instante do dia em Brasília: a vigência vale o dia inteiro. */
@@ -174,7 +177,7 @@ export class RegrasPisCofinsService {
     );
     if (conflito) {
       throw new ConflictException(
-        `Já existe uma regra da loja para este regime vigente no mesmo período (CST ${conflito.cst}, PIS ${conflito.aliquotaPis}%, COFINS ${conflito.aliquotaCofins}%). Encerre a vigência dela antes ou ajuste as datas.`,
+        `Já existe uma regra da loja para este regime vigente no mesmo período (CST ${conflito.cst}, PIS ${pct(conflito.aliquotaPis)}, COFINS ${pct(conflito.aliquotaCofins)}). Encerre a vigência dela antes ou ajuste as datas.`,
       );
     }
   }
