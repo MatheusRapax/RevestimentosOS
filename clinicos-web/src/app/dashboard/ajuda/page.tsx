@@ -1487,6 +1487,21 @@ const GROUPS: Group[] = [
                     },
                     {
                         tone: 'info',
+                        label: 'PIS/COFINS da loja',
+                        body: (
+                            <>
+                                No cartão <b>PIS/COFINS da loja</b> ficam o CST e as alíquotas de PIS e COFINS que vão nas
+                                notas, conforme o contador. A tabela de cima mostra o que vale hoje em cada regime e se vem
+                                da <b>regra da loja</b> ou do <b>padrão do sistema</b>. Em <b>Nova regra</b>, escolha o regime,
+                                o CST (só os que a nota aceita), as alíquotas e a partir de quando vale. Para trocar de regra,
+                                clique em <b>Encerrar</b> na atual e cadastre a nova: duas regras da loja não podem valer ao
+                                mesmo tempo no mesmo regime. Na <b>Revisão Fiscal</b> do pedido aparecem as alíquotas de
+                                PIS/COFINS que vão na nota.
+                            </>
+                        ),
+                    },
+                    {
+                        tone: 'info',
                         label: 'Telefone, e-mail e logo da loja',
                         body: (
                             <>

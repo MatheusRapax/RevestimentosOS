@@ -108,6 +108,26 @@ Quando o contrato mudar, o NexosFiscal registra em `AJUSTES_ERP.md` e este doc �
   tentativa criou o tenant e não chegou a gerar a chave, a próxima gera a chave para o mesmo tenant.
 - CNPJ do perfil diferente do tenant, ou tenant que não existe mais no serviço: erro, nada é recriado.
 
+## Regras de PIS/COFINS da loja (2026-11-26)
+
+- **Por que:** sem regra da loja, o motor usava a regra global do sistema (Simples: CST 08, 0%). As notas do sistema
+  antigo da MOSAIC, usadas pelo contador, informam PIS CST 01 com 0,65% e COFINS CST 01 com 3,00% sobre o valor do item.
+- **Onde:** cartão **PIS/COFINS da loja** na Configuração Fiscal, rotas `GET/POST /fiscal/regras-pis-cofins`,
+  `PATCH /fiscal/regras-pis-cofins/:id` e `POST /fiscal/regras-pis-cofins/:id/encerrar` (todas com `fiscal.config`),
+  sobre a tabela `RegraPisCofins` que já existia, com o `clinicId` da loja. **Sem migration nem seed:** a regra é
+  cadastrada pela tela (o banco de produção tem dados).
+- **Como vale:** no cálculo da nota (`TaxCalculatorService`), a regra da loja vigente para o regime (CRT) do emitente tem
+  prioridade sobre a global; empate fica com a de vigência mais recente. A tela mostra o que vale hoje em cada regime e
+  de onde vem (loja ou sistema). As regras globais só aparecem para consulta.
+- **Validação:** CST só dos aceitos pelo serviço fiscal (01, 02, 04–09, 49, 99); alíquotas de 0 a 100 (até 4 casas);
+  regime 1, 2 ou 3; vigência em dias inteiros no horário de Brasília (o fim vale o dia todo). Duas regras da loja
+  vigentes ao mesmo tempo no mesmo regime são recusadas (409): encerre a anterior ou ajuste as datas.
+- **Revisão da nota:** as alíquotas de PIS/COFINS aparecem para quem emite ("PIS 0,65% e COFINS 3% sobre o valor dos
+  itens"); o CST fica nos detalhes fiscais (só com `fiscal.config`).
+- Teste real (homologação, 2026-11-26): regra do Simples da loja (CST 01, PIS 0,65%, COFINS 3,00%) cadastrada pela rota
+  da tela; NF-e nº 5, série 10, pedido #62, autorizada pela SEFAZ-MA com `PISAliq` CST 01 pPIS 0,6500 (vPIS 0,49 sobre
+  76,00) e `COFINSAliq` CST 01 pCOFINS 3,0000 (vCOFINS 2,28).
+
 ## Logo, contatos, entrega, parcelas e volumes (A23)
 
 Tudo opcional: sem o dado no cadastro ou no pedido, o campo não vai e a nota sai como antes. Nada fixo no código.
