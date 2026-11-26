@@ -125,9 +125,11 @@ Tudo opcional: sem o dado no cadastro ou no pedido, o campo não vai e a nota sa
   aparecem no cartão **Logo da loja no DANFE** da Configuração Fiscal (com o botão **Enviar de novo**,
   `POST /fiscal/logo/sincronizar`); a tela do modelo de orçamento e a da loja (admin) mostram o aviso na hora de salvar.
   A sincronização nunca derruba o setup nem o salvamento.
-- **Série do perfil (correção do A22):** passou a ser opcional e os perfis existentes ficaram sem série. O padrão 1, que
-  nunca foi escolhido por ninguém, sobrescreveria a série que a loja tem no serviço (a MOSAIC usa a 10). Vazio = vale a
-  do serviço.
+- **Série do perfil (correção do A22):** a série só vai ao serviço depois que alguém a escolhe no Perfil do Emitente
+  (`FiscalProfile.serieNfeDefinida`, coluna nova com padrão `false`). O padrão 1 da coluna, que nunca foi escolhido por
+  ninguém, sobrescreveria a série que a loja tem no serviço (a MOSAIC usa a 10). Enquanto não for escolhida, a tela
+  mostra vazio e vale a do serviço. A migration é só aditiva: nenhuma linha existente é alterada (o ERP roda em produção
+  com dados reais).
 - **Destinatário:** `telefone` (só dígitos, 6 a 14) e `email` do cadastro do cliente, só quando válidos.
 - **Entrega:** o pedido guarda um endereço de entrega estruturado (`Order.entregaEndereco`, cartão **Dados da nota
   fiscal** no pedido, `PATCH /orders/:id/dados-da-nota`). Vai `entrega { endereco }` só quando é diferente do endereço
