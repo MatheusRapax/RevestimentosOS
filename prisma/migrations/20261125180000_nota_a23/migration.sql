@@ -1,8 +1,6 @@
--- A22: a série do perfil era informativa (padrão 1, nunca enviada). Passa a ser opcional e só vai ao serviço
--- quando alguém a definir; os valores antigos não foram escolhidos e são limpos para não sobrescrever a do serviço.
-ALTER TABLE "FiscalProfile" ALTER COLUMN "serieNfe" DROP NOT NULL,
-ALTER COLUMN "serieNfe" DROP DEFAULT;
-UPDATE "FiscalProfile" SET "serieNfe" = NULL;
+-- A22/A23: a série do perfil só vai ao serviço fiscal quando alguém a define (o padrão 1 nunca foi escolhido e
+-- sobrescreveria a série que a loja usa no serviço). Só aditivo: nenhuma linha existente é alterada.
+ALTER TABLE "FiscalProfile" ADD COLUMN     "serieNfeDefinida" BOOLEAN NOT NULL DEFAULT false;
 
 -- A23: contatos da loja
 ALTER TABLE "FiscalProfile" ADD COLUMN     "email" TEXT,

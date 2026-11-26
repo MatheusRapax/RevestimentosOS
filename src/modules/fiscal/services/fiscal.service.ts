@@ -831,7 +831,11 @@ export class FiscalService {
     const tenantId = await this.tenantDaLoja(clinicId);
     const perfil = await this.prisma.fiscalProfile.findUnique({
       where: { clinicId },
-      select: { serieNfe: true, informacoesComplementaresPadrao: true },
+      select: {
+        serieNfe: true,
+        serieNfeDefinida: true,
+        informacoesComplementaresPadrao: true,
+      },
     });
     let t: any;
     try {
@@ -858,7 +862,7 @@ export class FiscalService {
         t?.informacoesComplementaresPadrao ??
         t?.InformacoesComplementaresPadrao ??
         null,
-      seriePerfil: perfil?.serieNfe ?? null,
+      seriePerfil: perfil?.serieNfeDefinida ? perfil.serieNfe : null,
       textoPadraoPerfil: perfil?.informacoesComplementaresPadrao ?? null,
     };
   }
@@ -2262,6 +2266,8 @@ export class FiscalService {
     const data = {
       ...dto,
       uf: dto.uf ? dto.uf.trim().toUpperCase() : undefined,
+      // série escolhida aqui passa a valer no serviço (até então vale a de lá)
+      ...(dto.serieNfe !== undefined ? { serieNfeDefinida: true } : {}),
     };
     const saved = await this.prisma.fiscalProfile.upsert({
       where: { clinicId },

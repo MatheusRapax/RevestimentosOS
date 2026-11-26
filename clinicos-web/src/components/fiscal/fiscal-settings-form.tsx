@@ -125,6 +125,8 @@ export function FiscalSettingsForm({ clinicId }: FiscalSettingsFormProps) {
                             .filter(([k]) => editableKeys.includes(k))
                             .map(([k, v]) => [k, v == null ? '' : String(v)]),
                     ),
+                    // série nunca escolhida no ERP: aparece vazia (vale a do serviço fiscal)
+                    ...(resp.data.serieNfeDefinida === false ? { serieNfe: '' } : {}),
                 };
                 setProfile(loaded);
                 setSavedProfile(loaded);

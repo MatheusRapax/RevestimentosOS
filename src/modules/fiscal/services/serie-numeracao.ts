@@ -6,6 +6,8 @@
 
 export interface PerfilA22 {
   serieNfe?: number | null;
+  /** false = a série nunca foi escolhida no ERP (o padrão da coluna): não vai e vale a do serviço. */
+  serieNfeDefinida?: boolean | null;
   informacoesComplementaresPadrao?: string | null;
   /** A23: contatos da loja (telefone 10–11 dígitos; e-mail). */
   telefone?: string | null;
@@ -29,7 +31,8 @@ export function camposA22DoPerfil(
   modo: 'criar' | 'atualizar',
 ): CamposDoPerfil {
   const campos: CamposDoPerfil = {};
-  if (typeof perfil?.serieNfe === 'number') campos.serieNfe = perfil.serieNfe;
+  if (typeof perfil?.serieNfe === 'number' && perfil.serieNfeDefinida !== false)
+    campos.serieNfe = perfil.serieNfe;
   // Texto, telefone e e-mail: null = nunca definido no ERP (não vai); "" = apagado (no PUT, limpa no serviço)
   const opcional = (v: string | null | undefined) =>
     typeof v === 'string' && (modo === 'atualizar' || v.trim());
