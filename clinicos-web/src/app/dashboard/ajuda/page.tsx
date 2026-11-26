@@ -343,7 +343,8 @@ const GROUPS: Group[] = [
                     <>Falta material? <b>Aguardar Material</b> e siga o <A href="#fluxo-compra">fluxo B</A>.</>,
                     <>Estoque reservado → <b>Marcar como Pronto</b>.</>,
                     <>Retirada na loja → <b>Retirado na Loja</b>. Entrega → agende em <A href="#entregas">Expedição</A> (o status do pedido muda sozinho).</>,
-                    <><b>Gerar Boleto</b> (aba Financeiro) só para pedido <b>não pago</b>; não gera duplicado.</>,
+                    <><b>Venda a prazo:</b> na aba Financeiro, <b>Gerar boletos (a prazo)</b> (só para pedido <b>não pago</b>). Escolha quantas parcelas, o 1º vencimento e o intervalo em dias; dá para ajustar o valor e a data de cada parcela. A soma tem que dar o total do pedido e nenhum vencimento pode ser no passado. Cada boleto sai na nota fiscal como uma parcela (duplicata 001, 002…), e o pedido com boletos já pode emitir a nota, mesmo antes do pagamento.</>,
+                    <>Entrega em outro endereço (obra, por exemplo) ou volumes na nota: aba do pedido → cartão <b>Dados da nota fiscal</b> → <b>Editar</b>. Marque <i>Entregar em endereço diferente do cadastro do cliente</i> e preencha o endereço com o código IBGE; se quem recebe for outra pessoa, informe também o documento e o nome dela. Em <b>Volumes</b>, a quantidade, a espécie (ex.: caixa), a marca e os pesos. Tudo opcional.</>,
                 ],
             },
             {
@@ -475,11 +476,17 @@ const GROUPS: Group[] = [
                         label: 'O que vai na nota (e não precisa digitar)',
                         body: (
                             <>
-                                Vão sozinhos para a nota: o <b>desconto do pedido</b>, o <b>frete</b>, as{' '}
-                                <b>observações do pedido</b> (como informações complementares), a{' '}
+                                Vão sozinhos para a nota: o <b>desconto do pedido</b>, o <b>frete</b>, as informações
+                                complementares começando por <i>“Pedido: número - Vendedor: código-nome - Usuário: quem
+                                emitiu”</i> e depois as <b>observações do pedido</b>, a{' '}
                                 <b>forma de pagamento real</b> (PIX, dinheiro, cartão, boleto ou transferência, a partir
                                 dos pagamentos aprovados), a <b>origem</b> do produto e a inscrição estadual do cliente
-                                contribuinte. Pedido <b>sem pagamento aprovado</b> sai como “sem pagamento”, com um aviso
+                                contribuinte. Cada produto sai com o <b>código (SKU)</b> do cadastro e com a descrição
+                                “nome / MARCA / REF. / LOTE / VAL.” (marca, referência do fornecedor e, se o produto
+                                controla lote, o lote e a validade), até 120 caracteres. O código de barras só vai se for
+                                um GTIN válido; senão a nota sai “SEM GTIN”, porque código inválido faz a SEFAZ recusar.
+                                Produto sem SKU sai com um código curto e um aviso na revisão. Pedido{' '}
+                                <b>sem pagamento aprovado</b> sai como “sem pagamento”, com um aviso
                                 na revisão. O sistema confere, de tempos em tempos, o status das notas no serviço fiscal e
                                 corrige sozinho qualquer atualização que tenha se perdido.
                             </>
@@ -1042,16 +1049,17 @@ const GROUPS: Group[] = [
                     route: '/dashboard/admin/usuarios',
                     head: 'Usuários da Loja',
                     sub: 'Gerencie os usuários e seus papéis no sistema',
-                    cols: ['Nome', 'Email', 'Status', 'Papel', 'Regra de Comissão'],
+                    cols: ['Nome', 'Código', 'Email', 'Status', 'Papel', 'Regra de Comissão'],
                     rows: [
-                        ['Administrador Mosaic (você)', 'admin@loja.com', <Pill key="s" tone="ok">Ativo</Pill>, 'Administrador', '—'],
-                        ['Carla Souza', 'carla@loja.com', <Pill key="s" tone="ok">Ativo</Pill>, 'Vendedor', 'Padrão da Loja'],
+                        ['Administrador Mosaic (você)', '—', 'admin@loja.com', <Pill key="s" tone="ok">Ativo</Pill>, 'Administrador', '—'],
+                        ['Carla Souza', '12', 'carla@loja.com', <Pill key="s" tone="ok">Ativo</Pill>, 'Vendedor', 'Padrão da Loja'],
                     ],
                 },
                 steps: [
                     <><b>Adicionar Usuário</b> → <b>Nome completo</b>, <b>Email</b>, <b>Senha Inicial</b> (mínimo 6 caracteres) e <b>Papel</b>. Salvar com <b>Adicionar Usuário</b>.</>,
                     <>Se o papel for <b>Vendedor</b>, aparece o campo <b>Regra de Comissão</b>: deixe em <i>Padrão (Regra Global de Vendedores)</i> ou escolha uma regra específica (ver <A href="#comissoes-regra">Regras de comissão</A>).</>,
                     <>Para mudar o papel de alguém, troque o seletor na linha da pessoa — grava na hora, sem botão Salvar (aparece um check verde quando salvou).</>,
+                    <>Na coluna <b>Código</b>, digite o código da pessoa na loja (letras e números, até 10) e saia do campo para gravar. É o código do vendedor que sai na nota fiscal como <i>“Vendedor: código-nome”</i>. Dois usuários da mesma loja não podem ter o mesmo código; apague para tirar.</>,
                     <>Passe a senha inicial à pessoa por um canal seguro.</>,
                 ],
                 notes: [
@@ -1473,7 +1481,23 @@ const GROUPS: Group[] = [
                                 de cada série, por ambiente. Para continuar a numeração do outro sistema, escolha o ambiente e
                                 a série, informe em <b>Próximo número</b> o número seguinte à última nota autorizada lá e
                                 clique em <b>Definir próximo número</b>. O serviço recusa número igual ou menor que um já
-                                usado, e o motivo aparece na tela.
+                                usado, e o motivo aparece na tela. A série vazia no perfil vale a que já está no serviço.
+                            </>
+                        ),
+                    },
+                    {
+                        tone: 'info',
+                        label: 'Telefone, e-mail e logo da loja',
+                        body: (
+                            <>
+                                O <b>Telefone da loja</b> (com DDD) sai na nota, nos dados do emitente; o <b>E-mail da loja</b>
+                                sai no DANFE. Vazios no Perfil do Emitente, valem os do <b>modelo de orçamento padrão</b>. O
+                                logo do DANFE é o logo que a loja já tem (ou, se ela não tiver, o do modelo de orçamento
+                                padrão): o sistema envia sozinho ao serviço fiscal quando ele é trocado. Use PNG ou JPEG de até
+                                300 KB, <b>recortado, sem margem branca</b>. Se o serviço recusar a imagem, o motivo aparece ao
+                                salvar o modelo e no cartão <b>Logo da loja no DANFE</b> da Configuração Fiscal, que também tem
+                                o botão <b>Enviar de novo</b>. Telefone e e-mail do <b>cliente</b> também vão na nota quando
+                                estão no cadastro dele.
                             </>
                         ),
                     },

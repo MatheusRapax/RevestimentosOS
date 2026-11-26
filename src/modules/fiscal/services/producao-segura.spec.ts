@@ -37,6 +37,8 @@ function build(
         .mockImplementation(({ create }) => Promise.resolve(create)),
       update: jest.fn().mockResolvedValue({}),
     },
+    quoteTemplate: { findFirst: jest.fn().mockResolvedValue(null) },
+
     fiscalProfile: { findUnique: jest.fn().mockResolvedValue(perfil) },
     fiscalDocument: {
       count: jest.fn().mockResolvedValue(opts.homologadas ?? 0),

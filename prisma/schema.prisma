@@ -232,6 +232,8 @@ model ClinicUser {
   roleId      String
   specialtyId String?
   color       String? // Hex color for calendar (#FF5733)
+  // Código do usuário nesta loja (ex.: código do vendedor). Vai na NF-e: "Vendedor: <código>-<nome>".
+  codigo      String?
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @default(now()) @updatedAt
@@ -242,6 +244,7 @@ model ClinicUser {
   specialty Specialty? @relation(fields: [specialtyId], references: [id])
 
   @@unique([clinicId, userId])
+  @@unique([clinicId, codigo])
   @@index([userId])
   @@index([clinicId])
   @@index([roleId])
@@ -1445,6 +1448,17 @@ model Order {
   // Entrega
   deliveryAddress String?
   deliveryDate    DateTime?
+
+  // Entrega em endereço diferente do cadastro do cliente (A23): { logradouro, numero, complemento?, bairro,
+  // municipio, codigoMunicipio, uf, cep, cnpjCpf?, nome?, ie? }. Vai na NF-e como `entrega`.
+  entregaEndereco Json?
+
+  // Volumes transportados (A23, frete.volumes da NF-e). Tudo opcional.
+  volumesQuantidade Int?
+  volumesEspecie    String?
+  volumesMarca      String?
+  pesoBrutoKg       Float?
+  pesoLiquidoKg     Float?
   deliveredAt     DateTime?
 
   delivery Delivery?
@@ -1851,6 +1865,11 @@ model ClinicFiscalConfig {
   webhookUrl          String?
   webhookRegisteredAt DateTime?
   webhookError        String?
+  // Logo da loja no serviço fiscal (A23): o logo vem de Clinic.logoUrl ou do modelo de orçamento padrão; aqui fica
+  // só o resultado do último envio (hash do que foi enviado, quando e o motivo de uma recusa).
+  logoHash          String?
+  logoEnviadoEm     DateTime?
+  logoErro          String?
 
   // Reconciliação: até quando já conferimos GET /nfe?updatedSince= deste tenant
   lastReconciledAt DateTime?
@@ -1892,10 +1911,16 @@ model FiscalProfile {
   uf            String? // 2 letras
   cep           String? // 8 dígitos
 
-  // Série da NF-e da loja (0 a 889), enviada ao NexosFiscal no setup e na sincronização (A22).
-  // O próximo número fica no serviço (PUT /tenants/{id}/numeracao), não aqui.
-  serieNfe  Int @default(1)
-  serieNfce Int @default(1)
+  // Série da NF-e da loja (0 a 889), enviada ao NexosFiscal no setup e na sincronização (A22) só quando
+  // `serieNfeDefinida` (alguém a escolheu no perfil); senão vale a do serviço. O próximo número fica no serviço.
+  serieNfe         Int     @default(1)
+  serieNfeDefinida Boolean @default(false)
+  serieNfce        Int     @default(1)
+
+  // Contatos da loja (A23): o telefone sai no XML do emitente; o e-mail, no DANFE. null = não definido
+  // no ERP (não é enviado); "" = apagado (limpa no serviço). O logo fica só no serviço (PUT /tenants/{id}/logo).
+  telefone String?
+  email    String?
 
   // Texto que abre as informações complementares (infCpl) de toda nota da loja, antes das
   // observações do pedido (A22). Até 1000 caracteres. null = nunca definido no ERP; "" = limpo.

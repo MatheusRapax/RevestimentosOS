@@ -6,8 +6,20 @@
 
 export interface PerfilA22 {
   serieNfe?: number | null;
+  /** false = a série nunca foi escolhida no ERP (o padrão da coluna): não vai e vale a do serviço. */
+  serieNfeDefinida?: boolean | null;
   informacoesComplementaresPadrao?: string | null;
+  /** A23: contatos da loja (telefone 10–11 dígitos; e-mail). */
+  telefone?: string | null;
+  email?: string | null;
 }
+
+type CamposDoPerfil = {
+  serieNfe?: number;
+  informacoesComplementaresPadrao?: string;
+  telefone?: string;
+  email?: string;
+};
 
 /**
  * Campos do A22 que vão ao serviço. Série: sempre que o perfil tiver uma. Texto: no POST /tenants só se
@@ -17,16 +29,18 @@ export interface PerfilA22 {
 export function camposA22DoPerfil(
   perfil: PerfilA22 | null | undefined,
   modo: 'criar' | 'atualizar',
-): { serieNfe?: number; informacoesComplementaresPadrao?: string } {
-  const campos: {
-    serieNfe?: number;
-    informacoesComplementaresPadrao?: string;
-  } = {};
-  if (typeof perfil?.serieNfe === 'number') campos.serieNfe = perfil.serieNfe;
+): CamposDoPerfil {
+  const campos: CamposDoPerfil = {};
+  if (typeof perfil?.serieNfe === 'number' && perfil.serieNfeDefinida !== false)
+    campos.serieNfe = perfil.serieNfe;
+  // Texto, telefone e e-mail: null = nunca definido no ERP (não vai); "" = apagado (no PUT, limpa no serviço)
+  const opcional = (v: string | null | undefined) =>
+    typeof v === 'string' && (modo === 'atualizar' || v.trim());
   const texto = perfil?.informacoesComplementaresPadrao;
-  if (typeof texto === 'string' && (modo === 'atualizar' || texto.trim())) {
-    campos.informacoesComplementaresPadrao = texto;
-  }
+  if (opcional(texto)) campos.informacoesComplementaresPadrao = texto as string;
+  if (opcional(perfil?.telefone))
+    campos.telefone = String(perfil?.telefone).replace(/\D/g, '');
+  if (opcional(perfil?.email)) campos.email = String(perfil?.email).trim();
   return campos;
 }
 

@@ -8,7 +8,8 @@ Quando o contrato mudar, o NexosFiscal registra em `AJUSTES_ERP.md` e este doc �
 
 | Item | O que o ERP faz | Arquivo |
 |---|---|---|
-| A1 campos do payload | Envia `indicadorIe`/`ie` do cliente, `complemento`, `origem` em ICMS/PIS/COFINS, `gtin` válido, `desconto` (vDesc), `informacoesComplementares` (observações) e o **meio de pagamento real** | `nfe-payload.ts`, `fiscal.service.ts` |
+| A1 campos do payload | Envia `indicadorIe`/`ie` do cliente, `complemento`, `origem` em ICMS/PIS/COFINS, `gtin` válido, `desconto` (vDesc), `informacoesComplementares` e o **meio de pagamento real** | `nfe-payload.ts`, `fiscal.service.ts` |
+| Dados da nota (2026-11-25) | `codigo` = SKU; `descricao` com marca, referência e lote/validade; `gtin` só com dígito verificador certo; complementares com pedido, vendedor e usuário (ver seção abaixo) | `nfe-payload.ts` |
 | A2 validação rígida | Bloqueia CST/CSOSN que o serviço não emite (lista por CRT), avisa quando ST/DIFAL/IPI/FCP foram calculados mas não são transmitidos; mostra `erros[]` do 400 na revisão | `cst-suportados.ts` |
 | A3 cancelamento | `POST /fiscal/documents/:id/cancel`; a nota segue autorizada com “cancelamento em andamento” até o webhook | `fiscal.service.ts` (`cancelarNota`) |
 | A4 webhook | Evento sem efeito ou desconhecido responde 200 e não altera nada; `EventRejected` guarda o motivo por tipo | `nexos-status.ts` (`planejarWebhook`) |
@@ -19,6 +20,7 @@ Quando o contrato mudar, o NexosFiscal registra em `AJUSTES_ERP.md` e este doc �
 | A5 carta de correção, A6 inutilização | **Não implementados** (ver `FISCAL-PENDENCIAS.md`) | — |
 | A8 perfil do emitente | Tratado à parte (`syncTenantFromProfile`) | — |
 | A16 a A21 | Aviso de certificado, cadastro do webhook, certificado na revisão, reenvio sem criar empresa, troca de ambiente no serviço, `JWT_SECRET` obrigatória | seções abaixo |
+| A23 dados opcionais | Telefone, e-mail e logo da loja; telefone/e-mail do cliente; `entrega` quando o pedido tem outro endereço; `cobranca` com os boletos como parcelas; `frete.volumes` | `nfe-a23.ts`, `fiscal.service.ts` |
 | A22 série e numeração | Série e texto padrão do Perfil do Emitente no setup e na sincronização; numeração por ambiente e série e “Definir próximo número”; 409 de CNPJ repetido vira erro | `serie-numeracao.ts`, `fiscal.service.ts` |
 
 ## Campos novos no banco (`FiscalDocument`)
@@ -105,6 +107,69 @@ Quando o contrato mudar, o NexosFiscal registra em `AJUSTES_ERP.md` e este doc �
   certificado. Senha errada ou arquivo recusado não perdem o tenant: o próximo envio cai no reenvio acima. Se uma
   tentativa criou o tenant e não chegou a gerar a chave, a próxima gera a chave para o mesmo tenant.
 - CNPJ do perfil diferente do tenant, ou tenant que não existe mais no serviço: erro, nada é recriado.
+
+## Logo, contatos, entrega, parcelas e volumes (A23)
+
+Tudo opcional: sem o dado no cadastro ou no pedido, o campo não vai e a nota sai como antes. Nada fixo no código.
+
+- **Telefone e e-mail da loja:** os do Perfil do Emitente; o que estiver vazio lá vem do **modelo de orçamento
+  padrão** (`companyPhone`/`companyEmail`, só se válidos: telefone 10–11 dígitos, aceita +55). Vão no `POST /tenants`
+  e no `PUT /tenants/{id}`; `null` (nunca preenchido e sem reserva) não vai; apagado no perfil, sem reserva, vai `""`.
+- **Logo da loja (sem campo novo):** vale o `Clinic.logoUrl`; se vazio, o `companyLogo` do modelo de orçamento padrão
+  (data URI em base64, URL http(s) ou arquivo da pasta de uploads). O ERP envia por `PUT /tenants/{id}/logo`
+  (multipart, campo `file`, chave mestra) **no setup** (e no reenvio do certificado) e **sempre que o logo muda**:
+  quando o super admin troca o logo da loja e quando o modelo de orçamento padrão é criado, alterado, trocado ou
+  excluído (os contatos são reenviados junto). Só reenvia se a imagem mudou (hash em `ClinicFiscalConfig.logoHash`).
+  Sem logo na loja: `DELETE`, mas só se foi o ERP que enviou (um logo cadastrado direto no serviço não é apagado).
+- **Recusa do logo aparece na tela:** formato, tamanho ou arquivo corrompido ficam em `ClinicFiscalConfig.logoErro` e
+  aparecem no cartão **Logo da loja no DANFE** da Configuração Fiscal (com o botão **Enviar de novo**,
+  `POST /fiscal/logo/sincronizar`); a tela do modelo de orçamento e a da loja (admin) mostram o aviso na hora de salvar.
+  A sincronização nunca derruba o setup nem o salvamento.
+- **Série do perfil (correção do A22):** a série só vai ao serviço depois que alguém a escolhe no Perfil do Emitente
+  (`FiscalProfile.serieNfeDefinida`, coluna nova com padrão `false`). O padrão 1 da coluna, que nunca foi escolhido por
+  ninguém, sobrescreveria a série que a loja tem no serviço (a MOSAIC usa a 10). Enquanto não for escolhida, a tela
+  mostra vazio e vale a do serviço. A migration é só aditiva: nenhuma linha existente é alterada (o ERP roda em produção
+  com dados reais).
+- **Destinatário:** `telefone` (só dígitos, 6 a 14) e `email` do cadastro do cliente, só quando válidos.
+- **Entrega:** o pedido guarda um endereço de entrega estruturado (`Order.entregaEndereco`, cartão **Dados da nota
+  fiscal** no pedido, `PATCH /orders/:id/dados-da-nota`). Vai `entrega { endereco }` só quando é diferente do endereço
+  do cliente. `cnpjCpf`/`nome`/`ie` só quando quem recebe é outra pessoa; com o próprio cliente contribuinte o serviço
+  usa a IE dele (cStat 176). Endereço incompleto (sem IBGE, UF, CEP…) barra no pré-flight.
+- **Cobrança (venda a prazo):** os **boletos** do pedido (não cancelados) são as parcelas. `numeroFatura` = número do
+  pedido; `valorOriginal` = `valorLiquido` = soma das parcelas; `desconto` 0 (o desconto do pedido já está nos itens);
+  `parcelas [{ vencimento, valor }]` em ordem de vencimento, **sem número** (o serviço numera 001, 002…; cStat 852). A
+  forma de pagamento vira `BOLETO` (a prazo). Parcela vencida barra no pré-flight. Para gerar os boletos em parcelas:
+  `POST /finance/invoices { orderId, parcelas: [{ dueDate, amountCents }] }`, com soma igual ao total, vencimentos em
+  ordem e a partir de hoje. O ERP só tem boleto como meio a prazo (não há duplicata nem crediário no cadastro).
+- **Venda a prazo pode emitir antes do pagamento:** pedido em "Criado" ou "Aguardando pagamento" com boletos gerados
+  passa no pré-flight; sem boletos, continua bloqueado.
+- **Volumes:** o pedido guarda quantidade, espécie, marca e pesos (`Order.volumes*`, `pesoBrutoKg`, `pesoLiquidoKg`).
+  `frete.volumes` só vai com quantidade ou espécie.
+- **Não enviados:** `frete.transportadora` (o ERP não tem cadastro de transportadora para pedidos) e
+  `itens[].valorAproximadoTributos` (o ERP não tem a tabela do IBPT).
+- Teste real (homologação, 2026-11-25): NF-e nº 4, série 10, pedido #63, autorizada pela SEFAZ-MA com duas duplicatas
+  (001 e 002), entrega em outro endereço com a IE do cliente, volumes, telefone do emitente e do destinatário e e-mail do
+  destinatário; DANFE com logo, fatura/duplicatas, local de entrega e volumes.
+
+## Dados de cada item e informações complementares (2026-11-25)
+
+Só dados; o contrato com o serviço não mudou.
+
+- **`informacoesComplementares`:** `Pedido: <número> - Vendedor: <código>-<nome> - Usuário: <quem emitiu>` e, depois de
+  ` | `, as observações do pedido. O número vem do pedido; o vendedor é o do pedido, com o **código dele na loja**
+  (`ClinicUser.codigo`, coluna Código em Administração › Usuários; sem código sai só o nome); o usuário é quem está logado
+  ao validar/emitir. Limite do ERP: 2000 caracteres, cortando o final das observações, nunca o cabeçalho. O serviço ainda
+  põe o texto padrão da loja (A22) na frente.
+- **`descricao` (xProd):** nome do produto e, quando existirem, ` / MARCA: <marca>`, ` / REF.: <referência do fornecedor>`
+  (`Product.supplierCode`) e, se o item tem lote controlado (número diferente de `PADRAO`, o lote criado quando a entrada
+  não informa lote), ` / LOTE: <número>` e ` / VAL.: dd/mm/aaaa`. Até 120 caracteres, cortando o final.
+- **`gtin` (cEAN):** o primeiro GTIN válido entre `Product.gtin` e `Product.barcode`: só dígitos (espaços são ignorados),
+  8, 12, 13 ou 14 posições, não zerado e com o dígito verificador certo. Nenhum válido: o campo não vai e o serviço usa
+  "SEM GTIN". Limite: a SEFAZ também confere o GTIN no Cadastro Centralizado (CCG); um número com dígito certo, mas não
+  cadastrado, ainda pode ser recusado.
+- **`codigo` (cProd):** o SKU do produto (até 60). Sem SKU: os 8 primeiros caracteres do id e aviso na revisão para
+  cadastrar o SKU. Nunca o UUID inteiro.
+- Teste real (homologação, 2026-11-25): NF-e nº 26, série 1, autorizada pela SEFAZ-MA com os quatro campos.
 
 ## Série, texto padrão e numeração por loja (A22)
 

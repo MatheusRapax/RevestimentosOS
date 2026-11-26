@@ -29,6 +29,7 @@ function build(opts: { profile?: any; config?: any } = {}) {
       upsert: jest.fn().mockResolvedValue({}),
       update: jest.fn().mockResolvedValue({}),
     },
+    quoteTemplate: { findFirst: jest.fn().mockResolvedValue(null) },
     fiscalProfile: {
       findUnique: jest.fn().mockResolvedValue(opts.profile ?? null),
       upsert: jest.fn().mockImplementation(({ create }) => Promise.resolve(create)),

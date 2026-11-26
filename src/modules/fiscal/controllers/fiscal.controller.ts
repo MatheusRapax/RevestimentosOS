@@ -48,14 +48,14 @@ export class FiscalController {
   @Permissions(PERMISSIONS.FISCAL_EMIT)
   @UseGuards(SalesOwnerGuard('order', 'orderId'))
   async emitirNota(@Param('orderId') orderId: string, @Req() req: any) {
-    return this.fiscalService.emitirNota(orderId, req.clinicId);
+    return this.fiscalService.emitirNota(orderId, req.clinicId, req.user);
   }
 
   @Post('validate/:orderId')
   @Permissions(PERMISSIONS.FISCAL_EMIT)
   @UseGuards(SalesOwnerGuard('order', 'orderId'))
   async validateOrder(@Param('orderId') orderId: string, @Req() req: any) {
-    return this.fiscalService.validateOrder(orderId, req.clinicId);
+    return this.fiscalService.validateOrder(orderId, req.clinicId, req.user);
   }
 
   @Get('documents/:id/xml')
@@ -186,6 +186,35 @@ export class FiscalController {
     const targetClinicId =
       user.isSuperAdmin && clinicId ? clinicId : req.clinicId;
     return this.fiscalService.syncTenantFromProfile(targetClinicId);
+  }
+
+  /** A23: logo da loja (fica no serviço fiscal e sai no DANFE). */
+  @Get('logo')
+  @Permissions(PERMISSIONS.FISCAL_CONFIG)
+  async obterLogo(@Req() req: any, @Res() res: Response) {
+    const logo = await this.fiscalService.obterLogo(req.clinicId);
+    if (!logo) {
+      return res
+        .status(404)
+        .json({ message: 'A loja não tem logo no serviço fiscal.' });
+    }
+    res.setHeader('Content-Type', logo.tipo);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(logo.conteudo);
+  }
+
+  /** A23: de onde vem o logo da loja, último envio ao serviço fiscal e o motivo de uma recusa. */
+  @Get('logo/estado')
+  @Permissions(PERMISSIONS.FISCAL_CONFIG)
+  async estadoDoLogo(@Req() req: any) {
+    return this.fiscalService.estadoDoLogo(req.clinicId);
+  }
+
+  /** A23: reenvia ao serviço fiscal o logo que a loja já tem (logo da loja ou do modelo de orçamento). */
+  @Post('logo/sincronizar')
+  @Permissions(PERMISSIONS.FISCAL_CONFIG)
+  async sincronizarLogo(@Req() req: any) {
+    return this.fiscalService.sincronizarLogo(req.clinicId, { forcar: true });
   }
 
   /** A22: numeração da NF-e no serviço (último e próximo número por ambiente e série). */

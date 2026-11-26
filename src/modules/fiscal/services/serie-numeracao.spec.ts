@@ -28,6 +28,7 @@ const perfil = (over: any = {}) => ({
   uf: 'MA',
   cep: '65073830',
   serieNfe: 10,
+  serieNfeDefinida: true,
   informacoesComplementaresPadrao: TEXTO,
   ...over,
 });
@@ -39,6 +40,8 @@ function build(opts: { config?: any; perfil?: any } = {}) {
       upsert: jest.fn().mockResolvedValue({}),
       update: jest.fn().mockResolvedValue({}),
     },
+    quoteTemplate: { findFirst: jest.fn().mockResolvedValue(null) },
+
     fiscalProfile: {
       findUnique: jest
         .fn()
@@ -94,6 +97,15 @@ describe('A22: campos do perfil enviados ao serviço', () => {
         perfil({ informacoesComplementaresPadrao: null }),
         'atualizar',
       ),
+    ).toEqual({ serieNfe: 10 });
+  });
+
+  it('série nunca escolhida no ERP (padrão da coluna) não vai; escolhida vai', () => {
+    expect(
+      camposA22DoPerfil({ serieNfe: 1, serieNfeDefinida: false }, 'atualizar'),
+    ).toEqual({});
+    expect(
+      camposA22DoPerfil({ serieNfe: 10, serieNfeDefinida: true }, 'atualizar'),
     ).toEqual({ serieNfe: 10 });
   });
 

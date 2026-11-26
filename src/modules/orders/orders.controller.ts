@@ -12,6 +12,7 @@ import {
 import { Response } from 'express';
 import { OrdersService } from './orders.service';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
+import { DadosDaNotaDto } from './dto/dados-da-nota.dto';
 import { JwtAuthGuard } from '../../core/auth/guards/jwt.guard';
 import { TenantGuard } from '../../core/tenant/guards/tenant.guard';
 import { OrderStatus } from '@prisma/client';
@@ -117,6 +118,16 @@ export class OrdersController {
     @Body() body: { deliveryAddress?: string; deliveryDate?: string },
   ) {
     return this.ordersService.updateDeliveryInfo(req.clinicId, id, body);
+  }
+
+  /** Entrega em outro endereço e volumes, que vão na NF-e (A23). */
+  @Patch(':id/dados-da-nota')
+  async salvarDadosDaNota(
+    @Request() req: AuthRequest,
+    @Param('id') id: string,
+    @Body() dto: DadosDaNotaDto,
+  ) {
+    return this.ordersService.salvarDadosDaNota(req.clinicId, id, dto);
   }
 
   @Patch(':id/reservations/:reservationId/swap-lot')

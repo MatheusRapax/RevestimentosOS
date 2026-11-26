@@ -8,6 +8,7 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 
 /**
  * Perfil fiscal do emitente (a loja). Todos os campos opcionais no upsert —
@@ -76,6 +77,25 @@ export class UpsertFiscalProfileDto {
   @Min(0, { message: 'Série da NF-e deve estar entre 0 e 889.' })
   @Max(889, { message: 'Série da NF-e deve estar entre 0 e 889.' })
   serieNfe?: number;
+
+  /** Telefone da loja (A23): 10 ou 11 dígitos (com DDD). Vai no XML do emitente. "" apaga. */
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.replace(/\D/g, '') : value,
+  )
+  @Matches(/^(\d{10,11})?$/, {
+    message: 'Telefone da loja: 10 ou 11 dígitos, com DDD.',
+  })
+  telefone?: string;
+
+  /** E-mail da loja (A23): sai no DANFE. "" apaga. */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @MaxLength(60, { message: 'E-mail da loja: até 60 caracteres.' })
+  @Matches(/^([^\s@]+@[^\s@]+\.[^\s@]+)?$/, {
+    message: 'Informe um e-mail válido para a loja.',
+  })
+  email?: string;
 
   /** Texto padrão das informações complementares (A22). "" limpa o texto no serviço. */
   @IsOptional()

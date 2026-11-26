@@ -28,6 +28,7 @@ interface ClinicUser {
     roleKey: string;
     roleName: string;
     commissionRuleId?: string;
+    codigo?: string | null;
 }
 
 interface Role {
@@ -112,6 +113,26 @@ export default function UsersPage() {
             await fetchData();
         } catch (err: any) {
             toast.error(err.response?.data?.message || 'Erro ao alterar papel');
+        } finally {
+            setSaving(null);
+        }
+    };
+
+    // Código do usuário na loja (vai na NF-e como "Vendedor: <código>-<nome>"); salva ao sair do campo
+    const handleCodigoBlur = async (user: ClinicUser, valor: string) => {
+        const novo = valor.trim().toUpperCase();
+        if (novo === (user.codigo ?? '')) return;
+        setSaving(user.id);
+        setSuccess(null);
+        try {
+            await api.put(`/professionals/${user.id}/codigo`, { codigo: novo });
+            setSuccess(user.id);
+            setTimeout(() => setSuccess(null), 2000);
+            await fetchData();
+        } catch (err) {
+            const m = (err as { response?: { data?: { message?: string | string[] } } }).response?.data?.message;
+            toast.error((Array.isArray(m) ? m.join(' ') : m) || 'Erro ao salvar o código');
+            await fetchData();
         } finally {
             setSaving(null);
         }
@@ -312,6 +333,7 @@ export default function UsersPage() {
                         <TableHeader>
                             <TableRow>
                                 <TableHead>Nome</TableHead>
+                                <TableHead title="Código do usuário nesta loja; sai na nota fiscal como Vendedor: código-nome">Código</TableHead>
                                 <TableHead>Email</TableHead>
                                 <TableHead>Status</TableHead>
                                 <TableHead>Papel</TableHead>
@@ -334,6 +356,21 @@ export default function UsersPage() {
                                                     você
                                                 </span>
                                             )}
+                                        </TableCell>
+                                        <TableCell>
+                                            <Input
+                                                key={`${user.id}-${user.codigo ?? ''}`}
+                                                defaultValue={user.codigo ?? ''}
+                                                maxLength={10}
+                                                placeholder="—"
+                                                aria-label={`Código de ${user.name} nesta loja`}
+                                                onBlur={(e) => handleCodigoBlur(user, e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                                                }}
+                                                disabled={isSaving}
+                                                className="h-8 w-20 uppercase"
+                                            />
                                         </TableCell>
                                         <TableCell className="text-gray-500 whitespace-nowrap">
                                             {user.email}
