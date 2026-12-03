@@ -1,8 +1,11 @@
 import { FiscalService } from './fiscal.service';
 import { CfopResolverService } from '../../fiscal-rules/services/cfop-resolver.service';
 import {
+  codigoDoItem,
   dadosIeDestinatario,
+  descricaoDoItem,
   gtinParaNota,
+  gtinValido,
   informacoesComplementares,
   montarPagamento,
 } from './nfe-payload';
@@ -87,19 +90,134 @@ describe('montarPagamento (A1: meio real)', () => {
 });
 
 describe('campos do cadastro (A1)', () => {
-  it('GTIN só com 8, 12, 13 ou 14 dígitos', () => {
-    expect(gtinParaNota('7891234567895')).toBe('7891234567895');
-    expect(gtinParaNota('7891 2345')).toBe('78912345');
-    expect(gtinParaNota('123')).toBeUndefined();
-    expect(gtinParaNota(null)).toBeUndefined();
+  it('GTIN só com 8, 12, 13 ou 14 dígitos e dígito verificador certo', () => {
+    // válidos (EAN-13, EAN-8, UPC-A de 12 e GTIN-14)
+    expect(gtinValido('7891234567895')).toBe(true);
+    expect(gtinValido('96385074')).toBe(true);
+    expect(gtinValido('036000291452')).toBe(true);
+    expect(gtinValido('17891234567892')).toBe(true);
+    // dígito verificador errado, tamanho errado, letras, zerado
+    expect(gtinValido('7891234567896')).toBe(false);
+    expect(gtinValido('78912345')).toBe(false);
+    expect(gtinValido('123')).toBe(false);
+    expect(gtinValido('789123456789X')).toBe(false);
+    expect(gtinValido('0000000000000')).toBe(false);
+    expect(gtinValido('')).toBe(false);
   });
 
-  it('informações complementares: compacta espaços e limita a 2000', () => {
-    expect(informacoesComplementares('  Entregar   na obra \n bloco B ')).toBe(
-      'Entregar na obra bloco B',
+  it('GTIN da nota: o primeiro válido entre GTIN fiscal e código de barras; nenhum válido, não envia', () => {
+    expect(gtinParaNota('7891234567895')).toBe('7891234567895');
+    expect(gtinParaNota('9638 5074')).toBe('96385074'); // espaços são só formatação
+    expect(gtinParaNota('7891234567896', '7891234567895')).toBe(
+      '7891234567895',
     );
-    expect(informacoesComplementares('')).toBeUndefined();
-    expect(informacoesComplementares('x'.repeat(2500))).toHaveLength(2000);
+    expect(gtinParaNota(null, '96385074')).toBe('96385074');
+    expect(gtinParaNota('7891234567896', 'ABC123')).toBeUndefined();
+    expect(gtinParaNota('123')).toBeUndefined();
+    expect(gtinParaNota(null, null)).toBeUndefined();
+  });
+
+  it('código do item: o SKU do cadastro, nunca o UUID', () => {
+    expect(
+      codigoDoItem({
+        id: '668d80f0-86f2-46df-baeb-10a0dbd5c7bd',
+        sku: ' CMU-163632 ',
+      }),
+    ).toEqual({ codigo: 'CMU-163632', semSku: false });
+    expect(
+      codigoDoItem({ id: '668d80f0-86f2-46df-baeb-10a0dbd5c7bd', sku: null }),
+    ).toEqual({ codigo: '668D80F0', semSku: true });
+    expect(codigoDoItem({ id: 'x', sku: 'A'.repeat(70) }).codigo).toHaveLength(
+      60,
+    );
+  });
+
+  it('descrição: nome, marca, referência e lote/validade quando o lote é controlado', () => {
+    expect(descricaoDoItem({ nome: 'PORCELANATO BIANCO 60X60' })).toBe(
+      'PORCELANATO BIANCO 60X60',
+    );
+    expect(
+      descricaoDoItem({
+        nome: 'PORCELANATO BIANCO 60X60',
+        marca: 'PORTOBELLO',
+        referencia: '28012E',
+        lote: { numero: 'L2345', validade: new Date('2027-03-31T00:00:00Z') },
+      }),
+    ).toBe(
+      'PORCELANATO BIANCO 60X60 / MARCA: PORTOBELLO / REF.: 28012E / LOTE: L2345 / VAL.: 31/03/2027',
+    );
+    // lote padrão (produto que não controla lote) não aparece; sem validade, só o lote
+    expect(
+      descricaoDoItem({
+        nome: 'ARGAMASSA AC-III',
+        marca: 'QUARTZOLIT',
+        lote: { numero: 'PADRAO', validade: new Date('2027-01-01') },
+      }),
+    ).toBe('ARGAMASSA AC-III / MARCA: QUARTZOLIT');
+    expect(
+      descricaoDoItem({
+        nome: 'REJUNTE',
+        lote: { numero: 'R-77', validade: null },
+      }),
+    ).toBe('REJUNTE / LOTE: R-77');
+    // marca e referência vazias não deixam separador
+    expect(descricaoDoItem({ nome: 'X', marca: '  ', referencia: '' })).toBe(
+      'X',
+    );
+  });
+
+  it('descrição: até 120 caracteres, cortando o final e nunca o começo do nome', () => {
+    const nome = 'PORCELANATO ACETINADO RETIFICADO BIANCO CARRARA 120X120';
+    const d = descricaoDoItem({
+      nome,
+      marca: 'PORTOBELLO',
+      referencia: 'REF-MUITO-LONGA-0001',
+      lote: {
+        numero: 'LOTE-2026-11-ABC',
+        validade: new Date('2028-12-31T00:00:00Z'),
+      },
+    });
+    expect(d.length).toBeLessThanOrEqual(120);
+    expect(d.startsWith(nome + ' / MARCA: PORTOBELLO')).toBe(true);
+    expect(d).not.toMatch(/[\s/]$/);
+    const enorme = 'N'.repeat(130);
+    expect(descricaoDoItem({ nome: enorme, marca: 'M' })).toBe('N'.repeat(120));
+  });
+
+  it('informações complementares: pedido, vendedor (código-nome) e usuário, depois as observações', () => {
+    expect(
+      informacoesComplementares({
+        numeroPedido: 65,
+        vendedor: { codigo: '12', nome: 'JOÃO SILVA' },
+        usuario: 'Maria Caixa',
+        observacoes: '  Entregar   na obra \n bloco B ',
+      }),
+    ).toBe(
+      'Pedido: 65 - Vendedor: 12-JOÃO SILVA - Usuário: Maria Caixa | Entregar na obra bloco B',
+    );
+    // vendedor sem código cadastrado: só o nome; sem observações: só o cabeçalho
+    expect(
+      informacoesComplementares({
+        numeroPedido: 7,
+        vendedor: { codigo: null, nome: 'Ana' },
+        usuario: 'Ana',
+      }),
+    ).toBe('Pedido: 7 - Vendedor: Ana - Usuário: Ana');
+    expect(informacoesComplementares({})).toBeUndefined();
+    expect(informacoesComplementares({ observacoes: 'só obs' })).toBe('só obs');
+  });
+
+  it('informações complementares: limite de 2000 corta as observações, nunca o cabeçalho', () => {
+    const t = informacoesComplementares({
+      numeroPedido: 65,
+      vendedor: { codigo: '12', nome: 'JOÃO' },
+      usuario: 'Maria',
+      observacoes: 'x'.repeat(2500),
+    })!;
+    expect(t).toHaveLength(2000);
+    expect(
+      t.startsWith('Pedido: 65 - Vendedor: 12-JOÃO - Usuário: Maria | x'),
+    ).toBe(true);
   });
 
   it('IE do destinatário: indicador sempre que válido; IE só para contribuinte', () => {
@@ -245,6 +363,78 @@ describe('FiscalService.buildEmitPayload — campos novos (A1)', () => {
     expect(p).not.toHaveProperty('informacoesComplementares');
     expect(p.destinatario).toMatchObject({ indicadorIe: 9 });
     expect(p.destinatario).not.toHaveProperty('ie');
+  });
+
+  it('dados da nota: código SKU, descrição com marca/ref./lote, GTIN válido e cabeçalho nas complementares', async () => {
+    const service = build();
+    const p = await service.buildEmitPayload(
+      pedido({
+        number: 65,
+        seller: {
+          name: 'JOÃO SILVA',
+          email: 'joao@loja.com',
+          clinicUsers: [{ codigo: '12' }],
+        },
+        items: [
+          {
+            quantityBoxes: 10,
+            totalCents: 178000,
+            lot: {
+              lotNumber: 'L2345',
+              expirationDate: new Date('2027-03-31T00:00:00Z'),
+            },
+            product: {
+              id: '668d80f0-86f2-46df-baeb-10a0dbd5c7bd',
+              sku: 'CMU-163632',
+              name: 'PORCELANATO BIANCO 60X60',
+              brand: { name: 'PORTOBELLO' },
+              supplierCode: '28012E',
+              ncm: '69072100',
+              origin: 0,
+              unit: 'M2',
+              boxCoverage: 1.5,
+              gtin: '7891234567896', // dígito verificador errado
+              barcode: '96385074', // válido
+            },
+          },
+          {
+            quantityBoxes: 2,
+            totalCents: 0,
+            lot: { lotNumber: 'PADRAO', expirationDate: null },
+            product: {
+              id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+              sku: null,
+              name: 'ARGAMASSA AC-III',
+              ncm: '32141010',
+              origin: 0,
+              unit: 'UN',
+              gtin: 'SEM GTIN',
+              barcode: '123',
+            },
+          },
+        ],
+      }),
+      {},
+      perfil,
+      { name: 'Maria Caixa', email: 'maria@loja.com' },
+    );
+    const [a, b] = p.itens;
+    expect(a.codigo).toBe('CMU-163632');
+    expect(a.descricao).toBe(
+      'PORCELANATO BIANCO 60X60 / MARCA: PORTOBELLO / REF.: 28012E / LOTE: L2345 / VAL.: 31/03/2027',
+    );
+    expect(a.gtin).toBe('96385074');
+    expect(b.codigo).toBe('AAAAAAAA');
+    expect(b.descricao).toBe('ARGAMASSA AC-III');
+    expect(b.gtin).toBeUndefined();
+    expect(p.avisosFiscais.join(' ')).toMatch(
+      /ARGAMASSA AC-III: sem código \(SKU\)/,
+    );
+    expect(p.informacoesComplementares).toBe(
+      'Pedido: 65 - Vendedor: 12-JOÃO SILVA - Usuário: Maria Caixa | Entregar na obra',
+    );
+    // o GTIN ausente não vai como campo na transmissão
+    expect(service.toTransmissionPayload(p).itens[1].gtin).toBeUndefined();
   });
 
   it('metadados locais não são transmitidos', async () => {

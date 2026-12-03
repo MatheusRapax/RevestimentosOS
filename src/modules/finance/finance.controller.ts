@@ -241,6 +241,7 @@ export class FinanceController {
       req.clinicId,
       body.orderId,
       body.dueDate,
+      body.parcelas,
     );
   }
 

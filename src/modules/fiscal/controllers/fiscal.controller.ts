@@ -26,6 +26,7 @@ import { SalesOwnerGuard } from '../../../core/rbac/sales-scope';
 import { CurrentUser } from '../../../core/auth/decorators/current-user.decorator';
 import { UpdateFiscalSettingsDto } from '../dto/update-fiscal-settings.dto';
 import { UpsertFiscalProfileDto } from '../dto/upsert-fiscal-profile.dto';
+import { DefinirNumeracaoDto } from '../dto/definir-numeracao.dto';
 import { CancelDocumentDto } from '../dto/cancel-document.dto';
 import { Public } from '../../../core/auth/decorators/public.decorator';
 import { Request, Response } from 'express';
@@ -47,14 +48,14 @@ export class FiscalController {
   @Permissions(PERMISSIONS.FISCAL_EMIT)
   @UseGuards(SalesOwnerGuard('order', 'orderId'))
   async emitirNota(@Param('orderId') orderId: string, @Req() req: any) {
-    return this.fiscalService.emitirNota(orderId, req.clinicId);
+    return this.fiscalService.emitirNota(orderId, req.clinicId, req.user);
   }
 
   @Post('validate/:orderId')
   @Permissions(PERMISSIONS.FISCAL_EMIT)
   @UseGuards(SalesOwnerGuard('order', 'orderId'))
   async validateOrder(@Param('orderId') orderId: string, @Req() req: any) {
-    return this.fiscalService.validateOrder(orderId, req.clinicId);
+    return this.fiscalService.validateOrder(orderId, req.clinicId, req.user);
   }
 
   @Get('documents/:id/xml')
@@ -185,6 +186,57 @@ export class FiscalController {
     const targetClinicId =
       user.isSuperAdmin && clinicId ? clinicId : req.clinicId;
     return this.fiscalService.syncTenantFromProfile(targetClinicId);
+  }
+
+  /** A23: logo da loja (fica no serviço fiscal e sai no DANFE). */
+  @Get('logo')
+  @Permissions(PERMISSIONS.FISCAL_CONFIG)
+  async obterLogo(@Req() req: any, @Res() res: Response) {
+    const logo = await this.fiscalService.obterLogo(req.clinicId);
+    if (!logo) {
+      return res
+        .status(404)
+        .json({ message: 'A loja não tem logo no serviço fiscal.' });
+    }
+    res.setHeader('Content-Type', logo.tipo);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(logo.conteudo);
+  }
+
+  /** A23: de onde vem o logo da loja, último envio ao serviço fiscal e o motivo de uma recusa. */
+  @Get('logo/estado')
+  @Permissions(PERMISSIONS.FISCAL_CONFIG)
+  async estadoDoLogo(@Req() req: any) {
+    return this.fiscalService.estadoDoLogo(req.clinicId);
+  }
+
+  /** A23: reenvia ao serviço fiscal o logo que a loja já tem (logo da loja ou do modelo de orçamento). */
+  @Post('logo/sincronizar')
+  @Permissions(PERMISSIONS.FISCAL_CONFIG)
+  async sincronizarLogo(@Req() req: any) {
+    return this.fiscalService.sincronizarLogo(req.clinicId, { forcar: true });
+  }
+
+  /** A22: numeração da NF-e no serviço (último e próximo número por ambiente e série). */
+  @Get('numeracao')
+  @Permissions(PERMISSIONS.FISCAL_CONFIG)
+  async consultarNumeracao(@Req() req: any) {
+    return this.fiscalService.consultarNumeracao(req.clinicId);
+  }
+
+  /** A22: "Próximo número da NF-e" de uma série, num ambiente. O serviço recusa número já usado (409). */
+  @Put('numeracao')
+  @Permissions(PERMISSIONS.FISCAL_CONFIG)
+  async definirProximoNumero(
+    @Body() dto: DefinirNumeracaoDto,
+    @Req() req: any,
+    @CurrentUser() user: any,
+  ) {
+    return this.fiscalService.definirProximoNumero(
+      req.clinicId,
+      dto,
+      user?.id ?? user?.sub,
+    );
   }
 
   /** Status do certificado e da SEFAZ (não emite nada). */

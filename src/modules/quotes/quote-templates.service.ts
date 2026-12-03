@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { FiscalService } from '../fiscal/services/fiscal.service';
 import {
   CreateQuoteTemplateDto,
   UpdateQuoteTemplateDto,
@@ -7,7 +8,22 @@ import {
 
 @Injectable()
 export class QuoteTemplatesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private fiscal: FiscalService,
+  ) {}
+
+  /**
+   * O modelo de orçamento padrão é a reserva do logo, do telefone e do e-mail da loja no serviço fiscal (A23):
+   * depois de qualquer mudança, reenvia. Recusa do serviço volta como `avisoFiscal` para a tela.
+   */
+  private async comAvisoFiscal<T extends object>(
+    clinicId: string,
+    resultado: T,
+  ) {
+    const avisoFiscal = await this.fiscal.avisoAoMudarDadosDaLoja(clinicId);
+    return avisoFiscal ? { ...resultado, avisoFiscal } : resultado;
+  }
 
   async findAll(clinicId: string) {
     return this.prisma.quoteTemplate.findMany({
@@ -49,13 +65,14 @@ export class QuoteTemplatesService {
     });
     const shouldBeDefault = count === 0 || dto.isDefault;
 
-    return this.prisma.quoteTemplate.create({
+    const criado = await this.prisma.quoteTemplate.create({
       data: {
         clinicId,
         ...dto,
         isDefault: shouldBeDefault,
       },
     });
+    return this.comAvisoFiscal(clinicId, criado);
   }
 
   async update(id: string, clinicId: string, dto: UpdateQuoteTemplateDto) {
@@ -69,10 +86,11 @@ export class QuoteTemplatesService {
       });
     }
 
-    return this.prisma.quoteTemplate.update({
+    const atualizado = await this.prisma.quoteTemplate.update({
       where: { id },
       data: dto,
     });
+    return this.comAvisoFiscal(clinicId, atualizado);
   }
 
   async setDefault(id: string, clinicId: string) {
@@ -85,10 +103,11 @@ export class QuoteTemplatesService {
     });
 
     // Marca este como default
-    return this.prisma.quoteTemplate.update({
+    const padrao = await this.prisma.quoteTemplate.update({
       where: { id },
       data: { isDefault: true },
     });
+    return this.comAvisoFiscal(clinicId, padrao);
   }
 
   async remove(id: string, clinicId: string) {
@@ -110,6 +129,6 @@ export class QuoteTemplatesService {
       }
     }
 
-    return { deleted: true };
+    return this.comAvisoFiscal(clinicId, { deleted: true });
   }
 }

@@ -36,17 +36,53 @@ import {
   webhookDoErpAtivo,
 } from './webhook-cadastro';
 import {
+  codigoDoItem,
   dadosIeDestinatario,
+  descricaoDoItem,
   gtinParaNota,
   informacoesComplementares,
   montarPagamento,
 } from './nfe-payload';
+
+/** Resultado do envio do logo da loja ao serviço fiscal (A23). */
+export interface ResultadoLogo {
+  ok: boolean;
+  acao: 'enviado' | 'removido' | 'sem-mudanca' | 'sem-logo' | 'ignorado';
+  origem?: OrigemDoLogo;
+  message?: string;
+}
+
+/** Quem está emitindo (usuário logado): vai nas informações complementares da nota. */
+export interface EmissorDaNota {
+  name?: string | null;
+  email?: string | null;
+}
 import { cstNaoSuportados, tributosNaoTransmitidos } from './cst-suportados';
 import {
   divergenciasSetupVsPerfil,
   formatCnpj,
   montarIdentidadeTenant,
 } from './tenant-identity';
+import { camposA22DoPerfil, lerNumeracao } from './serie-numeracao';
+import {
+  contatosDaLoja,
+  decodificarDataUri,
+  fonteDoLogo,
+  hashDoLogo,
+  OrigemDoLogo,
+  tipoDaImagem,
+} from './logo-da-loja';
+import { promises as fsp } from 'fs';
+import * as path from 'path';
+import {
+  emailValido,
+  hojeNoBrasil,
+  montarCobranca,
+  montarEntrega,
+  montarVolumes,
+  telefoneDestinatario,
+} from './nfe-a23';
+import { DefinirNumeracaoDto } from '../dto/definir-numeracao.dto';
 
 @Injectable()
 export class FiscalService {
@@ -184,6 +220,18 @@ export class FiscalService {
       cityCode: identidade.cityCode,
       address: identidade.address,
       environment: 'homologacao',
+      // A22/A23: série, texto padrão e contatos da loja (Perfil do Emitente; contatos vazios vêm do modelo
+      // de orçamento padrão), nunca fixos no código
+      ...camposA22DoPerfil(
+        {
+          ...profile,
+          ...contatosDaLoja(
+            profile,
+            await this.modeloDeOrcamentoPadrao(clinicId),
+          ),
+        },
+        'criar',
+      ),
     };
 
     try {
@@ -287,16 +335,34 @@ export class FiscalService {
       // Sem webhook cadastrado o serviço não avisa de nada (A17); a falha não desfaz o certificado,
       // mas vai para a tela.
       const webhook = await this.registrarWebhook(clinicId);
+      // A23: logo da loja (Clinic.logoUrl ou o do modelo de orçamento) vai junto; recusa fica registrada
+      const logo = await this.sincronizarLogo(clinicId, { forcar: true });
 
       return {
         success: true,
         message: 'Configuração fiscal concluída com sucesso',
         webhook,
+        logo,
       };
     } catch (error: any) {
       this.logger.error(
         `Error in setupNexosFiscal: ${error.response?.data?.message || error.message}`,
       );
+      // A22: o serviço recusa CNPJ repetido com 409 e diz qual cadastro já existe. O ERP NÃO adota
+      // esse cadastro sozinho (pode ser de outra aplicação ou de outra loja): vira erro para o operador.
+      if (error?.response?.status === 409) {
+        const d = error.response.data ?? {};
+        const existente = d.tenantId ?? d.TenantId;
+        this.logger.error(
+          `CNPJ já cadastrado no serviço fiscal (tenant ${existente ?? '?'}) — clinic ${clinicId}`,
+        );
+        throw new ConflictException(
+          'O serviço fiscal já tem uma empresa com este CNPJ' +
+            (existente ? ` (cadastro ${existente})` : '') +
+            '. Nada foi criado e o sistema não liga esta loja a esse cadastro sozinho: chame o suporte ' +
+            'para conferir de quem é o cadastro e ligá-lo a esta loja.',
+        );
+      }
       throw new BadRequestException(
         'Erro ao configurar serviço fiscal: ' +
           (error.response?.data?.message || error.message),
@@ -366,9 +432,11 @@ export class FiscalService {
       },
     });
 
-    // 4. Webhook (idempotente no serviço)
+    // 4. Webhook (idempotente no serviço) e logo da loja (A23)
     const webhook = await this.registrarWebhook(clinicId);
+    const logo = await this.sincronizarLogo(clinicId, { forcar: true });
     return {
+      logo,
       success: true,
       message:
         'Certificado atualizado no cadastro fiscal que a loja já tinha (mesma empresa e numeração).',
@@ -436,7 +504,7 @@ export class FiscalService {
       );
     }
 
-    // Sem `environment` e sem `cnpj` (imutável).
+    // Sem `environment` e sem `cnpj` (imutável). Série e texto padrão vêm do perfil (A22).
     const body = {
       ie: identidade.ie,
       im: identidade.im,
@@ -444,6 +512,16 @@ export class FiscalService {
       uf: identidade.uf,
       cityCode: identidade.cityCode,
       address: identidade.address,
+      ...camposA22DoPerfil(
+        {
+          ...profile,
+          ...contatosDaLoja(
+            profile,
+            await this.modeloDeOrcamentoPadrao(clinicId),
+          ),
+        },
+        'atualizar',
+      ),
     };
     try {
       const res = await firstValueFrom(
@@ -461,6 +539,9 @@ export class FiscalService {
           cityCode: t.cityCode ?? null,
           environment: t.environment ?? null,
           address: t.address ?? null,
+          serieNfe: t.serieNfe ?? null,
+          informacoesComplementaresPadrao:
+            t.informacoesComplementaresPadrao ?? null,
         },
       };
     } catch (e: any) {
@@ -468,6 +549,389 @@ export class FiscalService {
         'O serviço fiscal recusou a atualização do emitente: ' + this.errMsg(e),
       );
     }
+  }
+
+  /** Tenant da loja no serviço, para as rotas de administração (chave mestra). */
+  private async tenantDaLoja(clinicId: string): Promise<string> {
+    const config = await this.prisma.clinicFiscalConfig.findUnique({
+      where: { clinicId },
+      select: { nexosTenantId: true },
+    });
+    if (!config?.nexosTenantId) {
+      throw new BadRequestException(
+        'Esta loja ainda não tem cadastro no serviço fiscal. Envie o certificado em "Setup Inicial" primeiro.',
+      );
+    }
+    return config.nexosTenantId;
+  }
+
+  /** Modelo de orçamento padrão da loja (logo e contatos de reserva, A23). */
+  private async modeloDeOrcamentoPadrao(clinicId: string) {
+    return this.prisma.quoteTemplate.findFirst({
+      where: { clinicId, isDefault: true },
+      select: { companyLogo: true, companyPhone: true, companyEmail: true },
+    });
+  }
+
+  /** Lê a imagem do logo onde ela estiver: data URI (modelo de orçamento), URL http(s) ou arquivo em uploads. */
+  private async carregarLogo(valor: string): Promise<Buffer> {
+    const dataUri = decodificarDataUri(valor);
+    if (dataUri) return dataUri.conteudo;
+    if (/^https?:\/\//i.test(valor)) {
+      const r = await firstValueFrom(
+        this.httpService.get(valor, {
+          responseType: 'arraybuffer',
+          timeout: 10000,
+          maxContentLength: 2 * 1024 * 1024,
+        }),
+      );
+      return Buffer.from(r.data);
+    }
+    // caminho de arquivo: só dentro da pasta de uploads do ERP
+    const pasta = path.resolve(process.cwd(), 'uploads');
+    const arquivo = path.resolve(
+      pasta,
+      valor.replace(/^\/+/, '').replace(/^uploads\//, ''),
+    );
+    if (!arquivo.startsWith(pasta + path.sep)) {
+      throw new Error(
+        'o endereço do logo não é uma imagem, uma URL nem um arquivo da pasta de uploads',
+      );
+    }
+    return fsp.readFile(arquivo);
+  }
+
+  /**
+   * A23: envia ao serviço fiscal o logo que a loja já tem (Clinic.logoUrl; vazio, o do modelo de orçamento
+   * padrão), por PUT /tenants/{id}/logo com a chave mestra. Só reenvia se a imagem mudou (ou `forcar`); se a loja
+   * deixou de ter logo e foi o ERP que o enviou, apaga no serviço (DELETE). Nunca lança: a recusa do serviço
+   * (formato, tamanho, arquivo corrompido) fica gravada e aparece na Configuração Fiscal.
+   */
+  async sincronizarLogo(
+    clinicId: string,
+    opcoes: { forcar?: boolean } = {},
+  ): Promise<ResultadoLogo> {
+    try {
+      return await this.enviarLogoDaLoja(clinicId, opcoes);
+    } catch (e: any) {
+      // nada do logo pode derrubar o setup nem a tela que trocou o logo
+      this.logger.error(
+        `Falha ao sincronizar o logo — clinic ${clinicId}: ${this.errMsg(e)}`,
+      );
+      return {
+        ok: false,
+        acao: 'enviado',
+        message:
+          'Não foi possível enviar o logo ao serviço fiscal: ' + this.errMsg(e),
+      };
+    }
+  }
+
+  private async enviarLogoDaLoja(
+    clinicId: string,
+    opcoes: { forcar?: boolean },
+  ): Promise<ResultadoLogo> {
+    const config = await this.prisma.clinicFiscalConfig.findUnique({
+      where: { clinicId },
+      select: { nexosTenantId: true, logoHash: true, logoErro: true },
+    });
+    const apiUrl = this.configService.get<string>('FISCAL_MICROSERVICE_URL');
+    const masterApiKey = this.configService.get<string>(
+      'FISCAL_MASTER_API_KEY',
+    );
+    if (!config?.nexosTenantId || !apiUrl || !masterApiKey) {
+      return { ok: false, acao: 'ignorado' };
+    }
+    const [clinica, modelo] = await Promise.all([
+      this.prisma.clinic.findUnique({
+        where: { id: clinicId },
+        select: { logoUrl: true },
+      }),
+      this.modeloDeOrcamentoPadrao(clinicId),
+    ]);
+    const fonte = fonteDoLogo(clinica?.logoUrl, modelo?.companyLogo);
+    const url = `${apiUrl}/tenants/${config.nexosTenantId}/logo`;
+    const headers = { 'X-API-Key': masterApiKey };
+    const gravar = (data: {
+      logoHash?: string | null;
+      logoErro: string | null;
+    }) =>
+      this.prisma.clinicFiscalConfig.update({
+        where: { clinicId },
+        data: { ...data, logoEnviadoEm: new Date() },
+      });
+
+    if (!fonte) {
+      // Sem logo na loja: só apaga no serviço o que o próprio ERP enviou
+      if (!config.logoHash) return { ok: true, acao: 'sem-logo' };
+      try {
+        await firstValueFrom(this.httpService.delete(url, { headers }));
+        await gravar({ logoHash: null, logoErro: null });
+        this.logger.log(`Logo removido do serviço fiscal — clinic ${clinicId}`);
+        return { ok: true, acao: 'removido' };
+      } catch (e: any) {
+        if (e?.response?.status === 404) {
+          await gravar({ logoHash: null, logoErro: null });
+          return { ok: true, acao: 'removido' };
+        }
+        const message =
+          'O serviço fiscal não removeu o logo: ' + this.errMsg(e);
+        await gravar({ logoErro: message });
+        return { ok: false, acao: 'removido', message };
+      }
+    }
+
+    let conteudo: Buffer;
+    try {
+      conteudo = await this.carregarLogo(fonte.valor);
+    } catch (e: any) {
+      const message = `Não foi possível ler o logo da loja (${fonte.origem === 'loja' ? 'logo da loja' : 'logo do modelo de orçamento'}): ${this.errMsg(e)}`;
+      await gravar({ logoErro: message });
+      return { ok: false, acao: 'enviado', origem: fonte.origem, message };
+    }
+    const hash = hashDoLogo(conteudo);
+    if (!opcoes.forcar && hash === config.logoHash && !config.logoErro) {
+      return { ok: true, acao: 'sem-mudanca', origem: fonte.origem };
+    }
+    const tipo = tipoDaImagem(conteudo);
+    const form = new FormData();
+    form.append('file', conteudo, {
+      filename: tipo === 'image/jpeg' ? 'logo.jpg' : 'logo.png',
+      contentType: tipo ?? 'application/octet-stream',
+    });
+    try {
+      await firstValueFrom(
+        this.httpService.put(url, form, {
+          headers: { ...form.getHeaders(), ...headers },
+          maxBodyLength: 4 * 1024 * 1024,
+        }),
+      );
+    } catch (e: any) {
+      const status = e?.response?.status;
+      const message =
+        status === 413
+          ? `O serviço fiscal recusou o logo: arquivo grande demais (${Math.ceil(conteudo.length / 1024)} KB; o limite é 300 KB). Troque o logo da loja por uma imagem menor, recortada e sem margem branca.`
+          : (e?.response
+              ? 'O serviço fiscal recusou o logo: '
+              : 'O serviço fiscal não respondeu ao envio do logo: ') +
+            this.errMsg(e);
+      await gravar({ logoErro: message });
+      this.logger.warn(`Logo recusado — clinic ${clinicId}: ${message}`);
+      return { ok: false, acao: 'enviado', origem: fonte.origem, message };
+    }
+    await gravar({ logoHash: hash, logoErro: null });
+    this.logger.log(
+      `Logo da loja (${fonte.origem}) enviado ao serviço fiscal — clinic ${clinicId}`,
+    );
+    return { ok: true, acao: 'enviado', origem: fonte.origem };
+  }
+
+  /**
+   * A23: a loja trocou o logo ou o modelo de orçamento padrão: reenvia o logo e os contatos ao serviço fiscal.
+   * Nunca lança (quem chama é a tela da loja ou do modelo); o resultado volta para a tela.
+   */
+  async aoMudarDadosDaLoja(clinicId: string) {
+    const logo = await this.sincronizarLogo(clinicId);
+    let contatos: { ok: boolean; skipped?: boolean; message?: string } = {
+      ok: false,
+      skipped: true,
+    };
+    const config = await this.prisma.clinicFiscalConfig.findUnique({
+      where: { clinicId },
+      select: { nexosTenantId: true },
+    });
+    if (config?.nexosTenantId) {
+      try {
+        await this.syncTenantFromProfile(clinicId);
+        contatos = { ok: true };
+      } catch (e: any) {
+        contatos = { ok: false, message: this.errMsg(e) };
+      }
+    }
+    return { logo, contatos };
+  }
+
+  /**
+   * Mensagem para a tela que mudou o logo/modelo de orçamento quando o serviço recusou algo (null se deu certo
+   * ou se a loja ainda não tem cadastro no serviço).
+   */
+  async avisoAoMudarDadosDaLoja(clinicId: string): Promise<string | null> {
+    try {
+      const { logo, contatos } = await this.aoMudarDadosDaLoja(clinicId);
+      const avisos: string[] = [];
+      if (!logo.ok && logo.message) avisos.push(logo.message);
+      if (!contatos.ok && !contatos.skipped && contatos.message)
+        avisos.push(
+          'Telefone e e-mail da loja não foram atualizados no serviço fiscal: ' +
+            contatos.message,
+        );
+      return avisos.length ? avisos.join(' ') : null;
+    } catch (e: any) {
+      this.logger.warn(
+        `Falha ao sincronizar dados da loja — clinic ${clinicId}: ${this.errMsg(e)}`,
+      );
+      return null;
+    }
+  }
+
+  /** A23: estado do logo para a Configuração Fiscal (de onde vem, último envio e recusa). */
+  async estadoDoLogo(clinicId: string) {
+    const [config, clinica, modelo] = await Promise.all([
+      this.prisma.clinicFiscalConfig.findUnique({
+        where: { clinicId },
+        select: { logoEnviadoEm: true, logoErro: true, logoHash: true },
+      }),
+      this.prisma.clinic.findUnique({
+        where: { id: clinicId },
+        select: { logoUrl: true },
+      }),
+      this.modeloDeOrcamentoPadrao(clinicId),
+    ]);
+    const fonte = fonteDoLogo(clinica?.logoUrl, modelo?.companyLogo);
+    return {
+      origem: fonte?.origem ?? null,
+      enviadoEm: config?.logoEnviadoEm ?? null,
+      enviadoPeloErp: !!config?.logoHash,
+      erro: config?.logoErro ?? null,
+    };
+  }
+
+  /** A23: imagem do logo que está no serviço (para a tela), ou null se não houver. */
+  async obterLogo(
+    clinicId: string,
+  ): Promise<{ conteudo: Buffer; tipo: string } | null> {
+    const { masterApiKey, apiUrl } = this.masterCreds();
+    const tenantId = await this.tenantDaLoja(clinicId);
+    try {
+      const r = await firstValueFrom(
+        this.httpService.get(`${apiUrl}/tenants/${tenantId}/logo`, {
+          headers: { 'X-API-Key': masterApiKey },
+          responseType: 'arraybuffer',
+        }),
+      );
+      return {
+        conteudo: Buffer.from(r.data),
+        tipo: String(r.headers?.['content-type'] || 'image/png'),
+      };
+    } catch (e: any) {
+      if (e?.response?.status === 404) return null;
+      throw new BadRequestException(
+        'Não foi possível consultar o logo no serviço fiscal: ' +
+          this.errMsg(e),
+      );
+    }
+  }
+
+  /**
+   * A22: numeração da NF-e no serviço (GET /tenants/{id}: numeracao[] com o último e o próximo número por
+   * ambiente e série), com a série e o texto padrão que estão lá e os do Perfil do Emitente.
+   */
+  async consultarNumeracao(clinicId: string) {
+    const { masterApiKey, apiUrl } = this.masterCreds();
+    const tenantId = await this.tenantDaLoja(clinicId);
+    const perfil = await this.prisma.fiscalProfile.findUnique({
+      where: { clinicId },
+      select: {
+        serieNfe: true,
+        serieNfeDefinida: true,
+        informacoesComplementaresPadrao: true,
+      },
+    });
+    let t: any;
+    try {
+      t = (
+        await firstValueFrom(
+          this.httpService.get(`${apiUrl}/tenants/${tenantId}`, {
+            headers: { 'X-API-Key': masterApiKey },
+          }),
+        )
+      ).data;
+    } catch (e: any) {
+      throw new BadRequestException(
+        'Não foi possível consultar a numeração no serviço fiscal: ' +
+          this.errMsg(e),
+      );
+    }
+    const numeracao = lerNumeracao(t);
+    return {
+      ambienteDaLoja: normalizarAmbiente(t?.environment ?? t?.Environment),
+      // null quando o serviço ainda não informa (versão anterior ao A22)
+      numeracao,
+      serieNoServico: t?.serieNfe ?? t?.SerieNfe ?? null,
+      textoPadraoNoServico:
+        t?.informacoesComplementaresPadrao ??
+        t?.InformacoesComplementaresPadrao ??
+        null,
+      seriePerfil: perfil?.serieNfeDefinida ? perfil.serieNfe : null,
+      textoPadraoPerfil: perfil?.informacoesComplementaresPadrao ?? null,
+    };
+  }
+
+  /**
+   * A22: "Próximo número da NF-e" (PUT /tenants/{id}/numeracao, chave mestra). O serviço nunca deixa voltar
+   * para trás: número já usado volta 409, com a mensagem dele para o operador.
+   */
+  async definirProximoNumero(
+    clinicId: string,
+    dto: DefinirNumeracaoDto,
+    userId?: string,
+  ) {
+    const { masterApiKey, apiUrl } = this.masterCreds();
+    const tenantId = await this.tenantDaLoja(clinicId);
+    const corpo = {
+      environment: dto.environment,
+      serie: dto.serie,
+      proximoNumero: dto.proximoNumero,
+    };
+    let r: any;
+    try {
+      r = (
+        await firstValueFrom(
+          this.httpService.put(
+            `${apiUrl}/tenants/${tenantId}/numeracao`,
+            corpo,
+            { headers: { 'X-API-Key': masterApiKey } },
+          ),
+        )
+      ).data;
+    } catch (e: any) {
+      const status = e?.response?.status;
+      this.logger.warn(
+        `Próximo número da NF-e recusado (${status ?? 'sem resposta'}) — clinic ${clinicId}: ${this.errMsg(e)}`,
+      );
+      if (status === 409) {
+        throw new ConflictException(
+          'O serviço fiscal recusou: ' +
+            this.errMsg(e) +
+            ' O próximo número precisa ser maior que o último já usado nesta série e ambiente. Nada foi alterado.',
+        );
+      }
+      if (status === 404) {
+        throw new BadRequestException(
+          'O serviço fiscal não encontrou o cadastro desta loja ou ainda não tem a rota de numeração (404). Nada foi alterado.',
+        );
+      }
+      throw new BadRequestException(
+        (e?.response
+          ? 'O serviço fiscal recusou o próximo número: '
+          : 'O serviço fiscal não respondeu: ') +
+          this.errMsg(e) +
+          '. Nada foi alterado.',
+      );
+    }
+    this.logger.warn(
+      `Próximo número da NF-e definido: ${dto.environment}, série ${dto.serie}, próximo ${dto.proximoNumero} — clinic ${clinicId}, tenant ${tenantId}, usuário ${userId ?? '?'}`,
+    );
+    const ultimo = Number(r?.ultimoNumero ?? r?.UltimoNumero);
+    return {
+      ok: true,
+      environment: dto.environment,
+      serie: Number(r?.serie ?? r?.Serie ?? dto.serie),
+      ultimoNumero: Number.isFinite(ultimo) ? ultimo : dto.proximoNumero - 1,
+      proximoNumero: Number(
+        r?.proximoNumero ?? r?.ProximoNumero ?? dto.proximoNumero,
+      ),
+    };
   }
 
   /**
@@ -611,9 +1075,26 @@ export class FiscalService {
         where: { id: orderId },
         include: {
           customer: true,
-          items: { include: { product: true } },
+          // marca, referência e lote entram na descrição do item; o código do vendedor é o da loja
+          items: {
+            include: {
+              product: { include: { brand: { select: { name: true } } } },
+              lot: { select: { lotNumber: true, expirationDate: true } },
+            },
+          },
           delivery: true,
           payments: true,
+          // boletos do pedido: parcelas da cobrança na venda a prazo (A23)
+          invoices: {
+            select: { amountCents: true, dueDate: true, status: true },
+          },
+          seller: {
+            select: {
+              name: true,
+              email: true,
+              clinicUsers: { where: { clinicId }, select: { codigo: true } },
+            },
+          },
         },
       }),
       this.prisma.fiscalProfile.findUnique({ where: { clinicId } }),
@@ -635,7 +1116,12 @@ export class FiscalService {
    * são calculados (ver `avisosFiscais` no retorno) mas ainda não têm campo
    * de transmissão no serviço; ficam disponíveis para log/tela de revisão.
    */
-  private async buildEmitPayload(order: any, config: any, profile: any) {
+  private async buildEmitPayload(
+    order: any,
+    config: any,
+    profile: any,
+    emissor?: EmissorDaNota | null,
+  ) {
     const [logradouro, numero] = (order.customer?.address || '')
       .split(',')
       .map((s: string) => s.trim());
@@ -678,7 +1164,17 @@ export class FiscalService {
         }
       : null;
 
-    const pagamento = montarPagamento(order.payments, order.totalCents);
+    // A23: venda a prazo = boletos do pedido viram as parcelas da fatura e a forma de pagamento BOLETO
+    const cobranca = montarCobranca(
+      order.number,
+      order.invoices,
+      hojeNoBrasil(),
+    );
+    const pagamento = montarPagamento(
+      order.payments,
+      order.totalCents,
+      cobranca.somaCents,
+    );
 
     const itens = await Promise.all(
       order.items.map(async (item: any) => {
@@ -714,12 +1210,29 @@ export class FiscalService {
         );
         avisosFiscais.push(...tax.avisos);
 
+        const { codigo, semSku } = codigoDoItem(item.product);
+        if (semSku) {
+          avisosFiscais.push(
+            `${item.product.name}: sem código (SKU) no cadastro; a nota sai com o código ${codigo}. Cadastre o SKU do produto.`,
+          );
+        }
         return {
-          codigo: item.product.id.substring(0, 20),
-          descricao: item.product.name,
+          codigo,
+          descricao: descricaoDoItem({
+            nome: item.product.name,
+            marca: item.product.brand?.name,
+            referencia: item.product.supplierCode,
+            lote: item.lot
+              ? {
+                  numero: item.lot.lotNumber,
+                  validade: item.lot.expirationDate,
+                }
+              : null,
+          }),
           ncm: item.product.ncm,
           cest: item.product.cest || null,
-          gtin: gtinParaNota(item.product.gtin),
+          // só GTIN válido (com dígito verificador); senão o serviço usa "SEM GTIN"
+          gtin: gtinParaNota(item.product.gtin, item.product.barcode),
           cfop: cfopResolvido.cfop,
           unidade: isM2 ? 'M2' : item.product.unit || 'UN',
           quantidade: qty,
@@ -759,6 +1272,27 @@ export class FiscalService {
       }),
     );
 
+    const enderecoDestinatario = {
+      logradouro: logradouro || order.customer?.address || 'Rua não informada',
+      numero: order.customer?.addressNumber || numero || 'S/N',
+      complemento: order.customer?.complement || undefined,
+      bairro: order.customer?.neighborhood || 'Centro',
+      // Sem município/UF "padrão de São Paulo": o pré-flight exige os
+      // dados reais do cliente antes de qualquer transmissão.
+      codigoMunicipio: order.customer?.municipioIbge || '',
+      municipio: order.customer?.city || '',
+      uf: ufDestino,
+      cep: customerCep,
+    };
+    // A23: entrega só quando o endereço de entrega do pedido é diferente do cadastro do cliente
+    const entrega = montarEntrega(order.entregaEndereco, {
+      endereco: enderecoDestinatario,
+      cnpjCpf: customerDoc,
+    });
+    const telefone = telefoneDestinatario(order.customer?.phone);
+    const email = emailValido(order.customer?.email);
+    const volumes = montarVolumes(order);
+
     return {
       externalId: order.id,
       naturezaOperacao:
@@ -769,38 +1303,46 @@ export class FiscalService {
         cnpjCpf: customerDoc,
         razaoSocial: order.customer?.name,
         ...dadosIeDestinatario(order.customer || {}),
-        endereco: {
-          logradouro:
-            logradouro || order.customer?.address || 'Rua não informada',
-          numero: order.customer?.addressNumber || numero || 'S/N',
-          complemento: order.customer?.complement || undefined,
-          bairro: order.customer?.neighborhood || 'Centro',
-          // Sem município/UF "padrão de São Paulo": o pré-flight exige os
-          // dados reais do cliente antes de qualquer transmissão.
-          codigoMunicipio: order.customer?.municipioIbge || '',
-          municipio: order.customer?.city || '',
-          uf: ufDestino,
-          cep: customerCep,
-        },
+        ...(telefone ? { telefone } : {}),
+        ...(email ? { email } : {}),
+        endereco: enderecoDestinatario,
       },
+      ...(entrega.entrega ? { entrega: entrega.entrega } : {}),
+      ...(cobranca.cobranca ? { cobranca: cobranca.cobranca } : {}),
+      // problemas de entrega/cobrança vão para o pré-flight (não são transmitidos)
+      _problemasA23: [...entrega.problemas, ...cobranca.problemas],
       itens,
       _operacao,
       // Desconto do pedido (o serviço rateia entre os itens e fecha no centavo)
       ...(order.discountCents > 0
         ? { desconto: Number((order.discountCents / 100).toFixed(2)) }
         : {}),
-      ...(informacoesComplementares(order.notes)
-        ? { informacoesComplementares: informacoesComplementares(order.notes) }
-        : {}),
+      ...(() => {
+        const texto = informacoesComplementares({
+          numeroPedido: order.number,
+          vendedor: order.seller
+            ? {
+                codigo: order.seller.clinicUsers?.[0]?.codigo,
+                nome: order.seller.name || order.seller.email,
+              }
+            : null,
+          usuario: emissor?.name || emissor?.email,
+          observacoes: order.notes,
+        });
+        return texto ? { informacoesComplementares: texto } : {};
+      })(),
       frete: {
         modalidade: order.deliveryFee > 0 ? 0 : 9,
         valorFrete: order.deliveryFee
           ? Number((order.deliveryFee / 100).toFixed(2))
           : 0,
+        // A23: só quando o pedido tem quantidade ou espécie de volumes (transportadora: o ERP não tem cadastro)
+        ...(volumes ? { volumes } : {}),
       },
       // totalCents do pedido já inclui o frete (subtotal - desconto + frete): não somar de novo.
       pagamento: {
-        tipo: 'A_VISTA',
+        // informativo: o serviço decide à vista/a prazo pelo meio (BOLETO = a prazo)
+        tipo: cobranca.cobranca ? 'A_PRAZO' : 'A_VISTA',
         formas: pagamento.formas,
       },
       _pagamento: {
@@ -818,7 +1360,10 @@ export class FiscalService {
    * transmitir, mantendo-os só na resposta local (preflight/tela de revisão).
    */
   private toTransmissionPayload(payload: any) {
-    const { avisosFiscais, _operacao, _pagamento, ...rest } = payload;
+    // campos só locais (revisão/pré-flight): descartados de propósito antes de transmitir
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { avisosFiscais, _operacao, _pagamento, _problemasA23, ...rest } =
+      payload;
     return {
       ...rest,
       itens: payload.itens.map((item: any) => {
@@ -854,14 +1399,18 @@ export class FiscalService {
     };
 
     // ── Pedido ──
+    // Venda a prazo (A23): com os boletos gerados o pedido está fechado, mesmo antes de qualquer pagamento
+    const vendaAPrazo = !!payload.cobranca;
+    const aguardandoPagamento = ['CRIADO', 'AGUARDANDO_PAGAMENTO'].includes(
+      order.status,
+    );
     if (
-      ['CRIADO', 'RASCUNHO', 'AGUARDANDO_PAGAMENTO', 'CANCELADO'].includes(
-        order.status,
-      )
+      ['RASCUNHO', 'CANCELADO'].includes(order.status) ||
+      (aguardandoPagamento && !vendaAPrazo)
     ) {
       err(
         'pedido.status',
-        `Pedido no status ${order.status} — precisa estar confirmado/pago para emitir.`,
+        `Pedido no status ${order.status} — precisa estar confirmado/pago (ou com os boletos da venda a prazo gerados) para emitir.`,
       );
     }
 
@@ -1024,6 +1573,12 @@ export class FiscalService {
       }
     }
 
+    // A23: endereço de entrega incompleto e parcela vencida barram a emissão (a SEFAZ recusaria)
+    for (const p of payload._problemasA23 ?? []) {
+      if (p.severidade === 'error') err(p.campo, p.mensagem);
+      else warn(p.campo, p.mensagem);
+    }
+
     return erros;
   }
 
@@ -1054,10 +1609,19 @@ export class FiscalService {
    * Dry-run: pré-flight local + POST /nfe/validate do NexosFiscal.
    * Não emite nada. Devolve a lista consolidada de erros/avisos.
    */
-  async validateOrder(orderId: string, clinicId: string) {
+  async validateOrder(
+    orderId: string,
+    clinicId: string,
+    emissor?: EmissorDaNota | null,
+  ) {
     const { order, profile, config, apiKey, apiUrl } =
       await this.buildEmitContext(orderId, clinicId);
-    const payload = await this.buildEmitPayload(order, config, profile);
+    const payload = await this.buildEmitPayload(
+      order,
+      config,
+      profile,
+      emissor,
+    );
 
     const local = this.runLocalPreflight(order, payload, profile);
 
@@ -1135,7 +1699,11 @@ export class FiscalService {
     return r.status;
   }
 
-  async emitirNota(orderId: string, clinicId: string) {
+  async emitirNota(
+    orderId: string,
+    clinicId: string,
+    emissor?: EmissorDaNota | null,
+  ) {
     this.logger.log(
       `Initiating NF-e emission for Order ${orderId} in Clinic ${clinicId}`,
     );
@@ -1143,7 +1711,12 @@ export class FiscalService {
 
     const { order, profile, config, apiKey, apiUrl } =
       await this.buildEmitContext(orderId, clinicId);
-    const payload = await this.buildEmitPayload(order, config, profile);
+    const payload = await this.buildEmitPayload(
+      order,
+      config,
+      profile,
+      emissor,
+    );
 
     // Pré-flight local
     const local = this.runLocalPreflight(order, payload, profile);
@@ -1693,6 +2266,8 @@ export class FiscalService {
     const data = {
       ...dto,
       uf: dto.uf ? dto.uf.trim().toUpperCase() : undefined,
+      // série escolhida aqui passa a valer no serviço (até então vale a de lá)
+      ...(dto.serieNfe !== undefined ? { serieNfeDefinida: true } : {}),
     };
     const saved = await this.prisma.fiscalProfile.upsert({
       where: { clinicId },

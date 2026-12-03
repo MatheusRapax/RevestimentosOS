@@ -96,6 +96,18 @@ const money = (v: number) =>
 
 type ItemRevisao = FiscalValidateResponse['payload']['itens'][number];
 
+const pct = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}%`;
+
+/** PIS/COFINS que vão na nota (regra da loja ou do sistema), sem repetir combinações iguais entre itens. */
+const pisCofinsDaNota = (itens: ItemRevisao[]) => [
+  ...new Map(
+    itens.map((i) => {
+      const t = `${i.impostos.pis.cst}|${i.impostos.pis.aliquota}|${i.impostos.cofins.cst}|${i.impostos.cofins.aliquota}`;
+      return [t, i.impostos] as const;
+    }),
+  ).values(),
+];
+
 /** Soma dos impostos destacados no item (ICMS + PIS + COFINS), em reais. */
 const impostosDoItem = (item: ItemRevisao) =>
   (['icms', 'pis', 'cofins'] as const).reduce((soma, k) => {
@@ -378,6 +390,19 @@ export const FiscalReviewModal = ({
               </table>
             </div>
 
+            {/* PIS/COFINS que vão na nota: alíquotas para todos; o CST fica nos detalhes fiscais */}
+            <p className="text-sm text-slate-600">
+              PIS/COFINS na nota:{' '}
+              {pisCofinsDaNota(result.payload.itens)
+                .map((t) =>
+                  t.pis.aliquota > 0 || t.cofins.aliquota > 0
+                    ? `PIS ${pct(t.pis.aliquota)} e COFINS ${pct(t.cofins.aliquota)} sobre o valor dos itens`
+                    : 'sem destaque (0%)',
+                )
+                .join('; ')}
+              .
+            </p>
+
             {podeVerDetalhes && (
               <details className="border rounded-lg bg-white">
                 <summary className="cursor-pointer px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">
@@ -418,7 +443,9 @@ export const FiscalReviewModal = ({
                             <td className="px-3 py-2 text-slate-600">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <span>
-                                  {item.impostos.pis.aliquota}% / {item.impostos.cofins.aliquota}%
+                                  {item.impostos.pis.cst === item.impostos.cofins.cst
+                                    ? `CST ${item.impostos.pis.cst} · PIS ${pct(item.impostos.pis.aliquota)} · COFINS ${pct(item.impostos.cofins.aliquota)}`
+                                    : `PIS CST ${item.impostos.pis.cst} ${pct(item.impostos.pis.aliquota)} · COFINS CST ${item.impostos.cofins.cst} ${pct(item.impostos.cofins.aliquota)}`}
                                 </span>
                                 {extraBadges.map((b) => (
                                   <span

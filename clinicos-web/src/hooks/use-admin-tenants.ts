@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
+import { toast } from 'sonner';
 
 export interface Tenant {
     id: string;
@@ -58,7 +59,9 @@ export function useAdminTenants() {
             const response = await api.patch(`/admin/tenants/${id}`, updateData);
             return response.data;
         },
-        onSuccess: () => {
+        onSuccess: (data: { avisoFiscal?: string }) => {
+            // A23: o logo da loja vai para o DANFE; se o serviço fiscal recusar, o motivo aparece aqui
+            if (data?.avisoFiscal) toast.warning(`Nota fiscal: ${data.avisoFiscal}`, { duration: 15000 });
             queryClient.invalidateQueries({ queryKey: ['admin-tenants'] });
         },
     });

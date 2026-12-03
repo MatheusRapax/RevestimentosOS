@@ -252,8 +252,14 @@ export class TaxCalculatorService {
       if (r.contribuinte != null) s += 1;
       return s;
     };
+    // empate: a de vigência mais recente (a mais nova escolhida pela loja/contador)
+    const inicio = (r: T) =>
+      (r as { vigenciaInicio?: Date }).vigenciaInicio?.getTime?.() ?? 0;
     return candidatas.reduce((best, cur) =>
-      score(cur) > score(best) ? cur : best,
+      score(cur) > score(best) ||
+      (score(cur) === score(best) && inicio(cur) > inicio(best))
+        ? cur
+        : best,
     );
   }
 }
