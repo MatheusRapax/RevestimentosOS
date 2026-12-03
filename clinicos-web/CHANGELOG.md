@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.23.0](https://github.com/MatheusRapax/RevestimentosOS/compare/v1.22.0...v1.23.0) (2026-12-03)
+
+
+### Features
+
+* **financeiro:** boletos em parcelas na venda a prazo ([dd12bfc](https://github.com/MatheusRapax/RevestimentosOS/commit/dd12bfcb89562de98d9254c6b175752510c07a2d))
+* **fiscal:** contatos e logo da loja; contatos do cliente, entrega, parcelas e volumes na nota (A23) ([f2c0ec9](https://github.com/MatheusRapax/RevestimentosOS/commit/f2c0ec95767b52e938b0be1c440042d0dc88b52e))
+* **fiscal:** logo da loja e do modelo de orçamento vão sozinhos ao serviço fiscal (A23) ([9564cb7](https://github.com/MatheusRapax/RevestimentosOS/commit/9564cb7e27aae48e7e395ec8c052e1664cacb861))
+* **fiscal:** pedido, vendedor e usuário nas informações complementares; descrição, GTIN e código do item ([54ad1d0](https://github.com/MatheusRapax/RevestimentosOS/commit/54ad1d0a0af038894be848bf5fcf55821a141a59))
+* **fiscal:** regras de PIS/COFINS da loja (listar, criar, editar, encerrar vigência) ([673bd2a](https://github.com/MatheusRapax/RevestimentosOS/commit/673bd2aa1d3b333b11abc6d77a1f41a32f2bbd5c))
+* **fiscal:** série da NF-e e texto padrão das informações complementares no Perfil do Emitente (A22) ([a2ff241](https://github.com/MatheusRapax/RevestimentosOS/commit/a2ff241a72ca3e493baafbb7fc53e6063f099111))
+* **fiscal:** série, texto padrão e próximo número da NF-e no serviço fiscal (A22) ([d287cd6](https://github.com/MatheusRapax/RevestimentosOS/commit/d287cd6dae724bcf13f79bdd578d422f68f23fb8))
+* **pedidos:** endereço de entrega e volumes do pedido para a NF-e (A23) ([182dad5](https://github.com/MatheusRapax/RevestimentosOS/commit/182dad5218ae27a6ebbfeb0f617257cc64158dec))
+* **usuarios:** código do usuário na loja (código do vendedor) ([fde1c4c](https://github.com/MatheusRapax/RevestimentosOS/commit/fde1c4c318088d7c420db69b3b0d2f8a28e98d1e))
+* **web:** boletos em parcelas e dados da nota (entrega e volumes) no pedido (A23) ([5381d1c](https://github.com/MatheusRapax/RevestimentosOS/commit/5381d1c28dd9f5dc2c98839f91d3eee5cff94fd3))
+* **web:** cartão do logo mostra origem e recusa; aviso ao salvar o modelo de orçamento e a loja (A23) ([a54884a](https://github.com/MatheusRapax/RevestimentosOS/commit/a54884a709860f5a5cc58785c3cf3c92bb7446ba))
+* **web:** regras de PIS/COFINS na Configuração Fiscal e na revisão da nota ([276fa3a](https://github.com/MatheusRapax/RevestimentosOS/commit/276fa3a2835412c949fa23a327e68d81108e318a))
+* **web:** série, texto padrão e próximo número da NF-e na configuração fiscal (A22) ([6d7d83c](https://github.com/MatheusRapax/RevestimentosOS/commit/6d7d83c06fbbd1a9077782ad4bc6edf788be01da))
+* **web:** telefone, e-mail e logo da loja no Perfil do Emitente (A23) ([d34675e](https://github.com/MatheusRapax/RevestimentosOS/commit/d34675ed963ab3b1056f344c8b7322a69f28fa36))
+
+
+### Bug Fixes
+
+* **fiscal:** alíquotas no padrão brasileiro na mensagem de regra repetida ([434c0b6](https://github.com/MatheusRapax/RevestimentosOS/commit/434c0b6635487a9becdbd8a49e062e7d0d028ad7))
+* **fiscal:** migration do A23 só aditiva (série escolhida vira coluna nova) ([6cc7c64](https://github.com/MatheusRapax/RevestimentosOS/commit/6cc7c64a75c13acec58149407e6e53c421b6b810))
+
 ## [1.22.0](https://github.com/MatheusRapax/RevestimentosOS/compare/v1.21.0...v1.22.0) (2026-11-10)
 
 
