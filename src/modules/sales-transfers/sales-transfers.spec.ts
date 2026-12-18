@@ -120,6 +120,13 @@ describe('planejarTransferencia', () => {
 });
 
 describe('SalesTransfersService', () => {
+  // as datas dos pedidos de exemplo são fixas: o relógio do serviço fica no mesmo mês delas
+  beforeEach(() => {
+    jest.useFakeTimers({ advanceTimers: true });
+    jest.setSystemTime(HOJE);
+  });
+  afterEach(() => jest.useRealTimers());
+
   const todos = { all: true, userId: 'gerente' };
   const so = { all: false, userId: 'ana' };
 
