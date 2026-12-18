@@ -339,7 +339,7 @@ const GROUPS: Group[] = [
                     },
                 ],
                 steps: [
-                    <>Abra o pedido → <b>Confirmar / Pago</b> → informe o(s) pagamento(s) (PIX, cartão, dinheiro, boleto — dá para dividir) → <b>Confirmar</b>. Com taxa da maquininha cadastrada, cada pagamento mostra a taxa e se ela é repassada (quanto o cliente paga, com o acréscimo) ou absorvida (quanto a loja recebe); as parcelas do crédito já aparecem com o acréscimo, e no fim aparecem o <b>total a cobrar do cliente</b> e o que a loja recebe. Na aba financeira do pedido ficam o bruto, a taxa e o líquido de cada pagamento.</>,
+                    <>Abra o pedido → <b>Confirmar / Pago</b> → informe o(s) pagamento(s) (PIX, cartão, dinheiro, boleto — dá para dividir) → <b>Confirmar</b>. Com taxa da maquininha cadastrada, cada pagamento mostra a taxa e se ela é repassada (quanto o cliente paga, com o acréscimo) ou absorvida (quanto a loja recebe); as parcelas do crédito já aparecem com o acréscimo, e no fim aparecem o <b>total a cobrar do cliente</b> e o que a loja recebe. Na aba financeira do pedido ficam o bruto, a taxa e o líquido de cada pagamento. A taxa da maquininha (e o acréscimo repassado) <b>não entra na nota fiscal</b>: a NF-e sai com o valor dos produtos.</>,
                     <>Falta material? <b>Aguardar Material</b> e siga o <A href="#fluxo-compra">fluxo B</A>.</>,
                     <>Estoque reservado → <b>Marcar como Pronto</b>.</>,
                     <>Retirada na loja → <b>Retirado na Loja</b>. Entrega → agende em <A href="#entregas">Expedição</A> (o status do pedido muda sozinho).</>,
