@@ -108,12 +108,12 @@ Quando o contrato mudar, o NexosFiscal registra em `AJUSTES_ERP.md` e este doc �
   tentativa criou o tenant e não chegou a gerar a chave, a próxima gera a chave para o mesmo tenant.
 - CNPJ do perfil diferente do tenant, ou tenant que não existe mais no serviço: erro, nada é recriado.
 
-## Taxa da maquininha e a nota fiscal (2026-12-18) — pendente do contador
+## Taxa da maquininha e a nota fiscal (2026-12-18) — decidido: fica fora da nota
 
 - Taxa repassada ao cliente vira acréscimo no que ele paga (`Payment.acrescimoCents`, `Order.acrescimoPagamentoCents`).
-- **Até o contador decidir**, a NF-e sai com o valor dos produtos: no `pagamento.formas` cada pagamento entra pelo valor
-  do pedido que quita (bruto − acréscimo), e o acréscimo não vai como "outras despesas". Se o contador pedir o acréscimo
-  na nota, ele entra como `vOutro` (outras despesas acessórias) e as formas passam a usar o bruto.
+- **Decisão da loja (2026-12-18): taxa de cartão não vai para a nota.** A NF-e sai com o valor dos produtos: no
+  `pagamento.formas` cada pagamento entra pelo valor do pedido que quita (bruto − acréscimo), e o acréscimo não vai
+  como "outras despesas" (`vOutro`). Nenhuma mudança no serviço fiscal.
 
 ## Regras de PIS/COFINS da loja (2026-11-26)
 
