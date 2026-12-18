@@ -1170,7 +1170,7 @@ export class FiscalService {
       order.invoices,
       hojeNoBrasil(),
     );
-    // Taxa da maquininha repassada ao cliente fica fora da nota (até o contador decidir): na NF-e, cada
+    // Taxa da maquininha repassada ao cliente fica fora da nota (decisão da loja, 2026-12-18): na NF-e, cada
     // pagamento entra pelo valor do pedido que quita (bruto - acréscimo)
     const pagamento = montarPagamento(
       (order.payments ?? []).map((p: any) => ({
