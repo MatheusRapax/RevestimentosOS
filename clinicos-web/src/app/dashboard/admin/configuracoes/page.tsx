@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Settings, Save, AlertCircle } from 'lucide-react';
 import api from '@/lib/api';
+import { TaxasMaquininhaCard } from '@/components/pagamentos/taxas-maquininha-card';
 
 interface StoreSettings {
     defaultDeliveryFee: number;
@@ -135,6 +136,9 @@ export default function StoreSettingsPage() {
                     )}
                 </Button>
             </div>
+
+            {/* Taxas da maquininha: cada taxa é salva pelo próprio diálogo */}
+            <TaxasMaquininhaCard />
         </div>
     );
 }

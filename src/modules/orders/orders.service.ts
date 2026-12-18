@@ -322,46 +322,37 @@ export class OrdersService {
           status === OrderStatus.PAGO &&
           currentOrder.status !== OrderStatus.PAGO
         ) {
-          const desc = `Pagamento Pedido #${currentOrder.number}`;
-
           // Lança a COBRANÇA do pedido na conta do cliente ANTES do pagamento,
           // para o saldo fechar em zero (bug A7). Idempotente.
           // Passa `tx`: se qualquer pagamento abaixo falhar, cobrança e
           // pagamentos já criados são desfeitos junto com o status (F1).
           await this.financeService.chargeOrder(clinicId, id, userId, tx);
 
-          if (payments && payments.length > 0) {
-            for (const p of payments) {
-              await this.financeService.registerPayment(
-                clinicId,
-                null,
-                p.amountCents,
-                p.method,
-                desc,
-                p.installments || 1,
-                userId,
-                currentOrder.customerId,
+          // Taxa da maquininha da loja: repassada (cliente paga o acréscimo) ou absorvida (loja recebe menos)
+          const pagamentosDoPedido =
+            payments && payments.length > 0
+              ? payments
+              : currentOrder.totalCents > 0
+                ? [
+                    {
+                      method: paymentMethod || 'CASH',
+                      amountCents: currentOrder.totalCents,
+                      installments: 1,
+                    },
+                  ]
+                : [];
+          if (pagamentosDoPedido.length > 0) {
+            await this.financeService.registrarPagamentosDoPedido(
+              clinicId,
+              {
                 id,
-                tx,
-              );
-            }
-          } else {
-            const methodToUse = paymentMethod || 'CASH';
-
-            if (currentOrder.totalCents > 0) {
-              await this.financeService.registerPayment(
-                clinicId,
-                null,
-                currentOrder.totalCents,
-                methodToUse,
-                desc,
-                1,
-                userId,
-                currentOrder.customerId,
-                id,
-                tx,
-              );
-            }
+                number: currentOrder.number,
+                customerId: currentOrder.customerId,
+              },
+              pagamentosDoPedido,
+              userId,
+              tx,
+            );
           }
         }
 

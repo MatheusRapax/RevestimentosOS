@@ -162,6 +162,7 @@ Painel separado: **Lojas (tenants)**, **Usuários**, **Auditoria global**, **Pap
 | Códigos fiscais só para quem tem permissão | “Ver detalhes fiscais” exige `fiscal.config` | ✅ |
 | Deduplicação de emissão | O serviço fiscal deduplica por pedido; reenvio não gera segunda nota | ✅ |
 | Regras de PIS/COFINS da loja | Cartão na Configuração Fiscal para cadastrar CST e alíquotas de PIS/COFINS com vigência (listar, criar, editar, encerrar); a regra da loja vale sobre a do sistema e aparece na revisão da nota | 🟡 |
+| Taxas da maquininha | Taxa por forma de pagamento e por número de parcelas no crédito, repassada ao cliente (acréscimo calculado para a loja receber o valor cheio) ou absorvida pela loja; o pagamento guarda bruto, taxa, acréscimo e líquido; painel financeiro com taxas e receita líquida | 🟡 |
 | Venda a prazo em parcelas | “Gerar boletos (a prazo)” no pedido: parcelas com vencimentos e valores ajustáveis; cada boleto sai na nota como duplicata (001, 002…) e o pedido com boletos já pode emitir | 🟡 |
 | Entrega e volumes na nota | Cartão “Dados da nota fiscal” no pedido: entrega em outro endereço (com o recebedor, se for outra pessoa) e volumes; vão na NF-e | 🟡 |
 | Logo e contatos da loja na nota | O logo que a loja já tem (ou o do modelo de orçamento padrão) vai sozinho para o DANFE no setup e sempre que é trocado; telefone e e-mail do Perfil do Emitente (ou do modelo); recusa da imagem aparece na tela; telefone e e-mail do cliente também vão | 🟡 |
@@ -171,6 +172,7 @@ Painel separado: **Lojas (tenants)**, **Usuários**, **Auditoria global**, **Pap
 | Certificado novo não cria outra empresa | Reenviar ou renovar o A1 troca o certificado do cadastro fiscal que a loja já tem (mesma numeração); chave recusada vira erro na tela, sem recriar nada | ✅ |
 | Produção muda também no serviço fiscal | Trocar o ambiente na Configuração Fiscal muda o cadastro no serviço e só é gravado se ele aceitar; exige servidor liberado e uma nota de homologação autorizada; o ambiente de cada nota vem do serviço | ✅ |
 | Webhook cadastrado pelo próprio ERP | Ao enviar o certificado e ao salvar a Configuração Fiscal, o ERP cadastra no serviço fiscal o endereço público (de configuração) e o segredo; falha aparece na tela e o cartão mostra se está ativo | ✅ |
+| Acréscimo da maquininha fecha a conta | O acréscimo repassado é cobrado na conta do cliente (saldo fecha em zero) e estornado no cancelamento; o total do pedido e a comissão continuam pelo valor dos produtos; só configurações da loja altera as taxas | 🟡 |
 | PIS/COFINS só com CST aceito | Regra de PIS/COFINS só com CST que o serviço fiscal emite e alíquota de 0 a 100; duas regras vigentes no mesmo regime são recusadas; só quem tem configuração fiscal altera | 🟡 |
 | Parcelas e entrega conferidas antes de emitir | Boleto com soma diferente do total, vencimento no passado ou fora de ordem é recusado; parcela vencida e endereço de entrega incompleto barram a emissão (a SEFAZ recusaria) | 🟡 |
 | Série do serviço não é sobrescrita | A série do Perfil do Emitente só vai ao serviço quando alguém a define; vazio vale a que está lá | 🟡 |
