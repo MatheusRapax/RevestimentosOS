@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import api from '@/lib/api';
+import { nomeDoPedido, useTituloParaPdf } from '@/lib/arquivo-pdf';
 import { formatPhone } from '@/lib/masks';
 import { Button } from '@/components/ui/button';
 import { Printer, ArrowLeft, Package, User, Calendar, MapPin, Search } from 'lucide-react';
@@ -27,6 +28,7 @@ export default function RomaneioPage() {
     const params = useParams();
     const router = useRouter();
     const [order, setOrder] = useState<Order | null>(null);
+    useTituloParaPdf(order ? nomeDoPedido('Romaneio', order.number, order.customer?.name) : null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
