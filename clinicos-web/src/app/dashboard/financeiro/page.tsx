@@ -172,6 +172,13 @@ export default function FinanceiroPage() {
                                                 Pedidos faturados: {formatCurrency(dashboardData.currentMonth.billedCents)}
                                             </p>
                                         )}
+                                        {/* Taxas da maquininha: o caixa considera o líquido */}
+                                        {dashboardData.currentMonth.taxasCents > 0 && (
+                                            <p className="text-xs text-gray-500 mt-0.5 tabular-nums">
+                                                Taxas da maquininha: −{formatCurrency(dashboardData.currentMonth.taxasCents)} · líquido{' '}
+                                                {formatCurrency(dashboardData.currentMonth.netRevenue)}
+                                            </p>
+                                        )}
                                     </div>
                                     <div className={`flex items-center gap-1 text-sm ${revenueChange >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                                         {revenueChange >= 0 ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownRight className="h-4 w-4" />}

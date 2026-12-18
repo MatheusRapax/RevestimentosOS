@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
+import { nomeDoPedido, useTituloParaPdf } from '@/lib/arquivo-pdf';
 import { formatDocument, formatPhone } from '@/lib/masks';
 import { useAuth } from '@/hooks/use-auth';
 import { ArrowLeft, Printer, ShoppingBag, MapPin, User, Calendar, CreditCard } from 'lucide-react';
@@ -44,6 +45,7 @@ export default function ReceiptPage({ params }: { params: Promise<{ id: string }
     const storeName = currentClinic?.name || 'Loja Não Identificada';
 
     const [order, setOrder] = useState<any>(null);
+    useTituloParaPdf(order ? nomeDoPedido('Recibo', order.number, order.customer?.name) : null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {

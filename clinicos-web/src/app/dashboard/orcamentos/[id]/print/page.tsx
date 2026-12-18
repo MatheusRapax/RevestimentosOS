@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import { QuoteTemplateViewer } from '@/components/quotes/quote-template-viewer';
 import { useQuoteTemplates, QuoteTemplate } from '@/hooks/useQuoteTemplates';
 import api from '@/lib/api';
+import { nomeDeArquivoPdf, nomeDoOrcamento } from '@/lib/arquivo-pdf';
 import { Loader2, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -55,6 +56,18 @@ export default function QuotePrintPage() {
             }
         }
     }, [isLoadingTemplates, templates, templateIdParam]);
+
+    // O título da página é o nome que o "Salvar como PDF" sugere: o escolhido na tela do orçamento ou
+    // "Orçamento Nº - Cliente" (antes saía com o nome do sistema)
+    const nomeParam = searchParams.get('nome');
+    useEffect(() => {
+        if (!quote) return;
+        const anterior = document.title;
+        document.title = nomeDeArquivoPdf(nomeParam || nomeDoOrcamento(quote.number, quote.customer?.name)).replace(/\.pdf$/i, '');
+        return () => {
+            document.title = anterior;
+        };
+    }, [quote, nomeParam]);
 
     // Auto-print when ready
     useEffect(() => {

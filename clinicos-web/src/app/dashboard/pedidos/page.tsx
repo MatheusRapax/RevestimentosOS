@@ -34,6 +34,8 @@ import { FastInputModal } from './components/FastInputModal';
 import { FiscalReviewModal } from './components/FiscalReviewModal';
 import { DadosDaNotaCard } from './components/DadosDaNotaCard';
 import { GerarBoletosDialog } from './components/GerarBoletosDialog';
+import { TaxaMaquininha, valoresDoPagamento } from '@/lib/taxas-maquininha';
+import { NOME_METODO } from '@/components/pagamentos/taxas-maquininha-card';
 import { NfeStatusExtras } from './components/CancelNfeDialog';
 import { TransferirVendaBotao } from '@/components/vendas/transferir-venda-botao';
 
@@ -129,6 +131,25 @@ export default function OrdersPage() {
 
     const totalPaid = splitPayments.reduce((sum, p) => sum + p.amountCents, 0);
     const remainingToPay = (selectedOrder?.totalCents || 0) - totalPaid;
+
+    // Taxas da maquininha da loja: mostram, antes de confirmar, quanto o cliente paga e quanto a loja recebe
+    const { data: taxasMaquininha = [] } = useQuery<TaxaMaquininha[]>({
+        queryKey: ['taxas-maquininha'],
+        queryFn: async () => (await api.get('/pagamentos/taxas')).data,
+        enabled: isConfirmingPayment,
+        staleTime: 60_000,
+    });
+    const valoresAdicionados = splitPayments.map((p) => valoresDoPagamento(taxasMaquininha, p.method, p.installments, p.amountCents));
+    const totalCobrado = valoresAdicionados.reduce((s, v) => s + v.cobradoCents, 0);
+    const totalAcrescimo = valoresAdicionados.reduce((s, v) => s + v.acrescimoCents, 0);
+    const totalLiquido = valoresAdicionados.reduce((s, v) => s + v.liquidoCents, 0);
+    const valoresRascunho = valoresDoPagamento(taxasMaquininha, paymentDraft.method, paymentDraft.installments, paymentDraft.amountCents);
+    const descricaoTaxa = (v: ReturnType<typeof valoresDoPagamento>) =>
+        !v.taxa || !v.taxaCents
+            ? null
+            : v.acrescimoCents > 0
+              ? `Taxa ${v.taxa.percentual.toLocaleString('pt-BR')}% repassada: cliente paga ${formatCurrency(v.cobradoCents)} (acréscimo ${formatCurrency(v.acrescimoCents)})`
+              : `Taxa ${v.taxa.percentual.toLocaleString('pt-BR')}% absorvida: loja recebe ${formatCurrency(v.liquidoCents)}`;
 
     const handleAddPayment = () => {
         if (paymentDraft.amountCents <= 0) {
@@ -962,8 +983,23 @@ export default function OrdersPage() {
                                                             </span>
                                                         </div>
                                                     </div>
-                                                    <div className="text-right">
+                                                    <div className="text-right space-y-0.5">
                                                         <p className="text-xs text-gray-400">{formatDate(p.createdAt)}</p>
+                                                        {/* Taxa da maquininha: bruto (acima), taxa e líquido */}
+                                                        {p.taxaCents > 0 && (
+                                                            <>
+                                                                <p className="text-xs text-gray-600 tabular-nums">
+                                                                    Taxa {p.taxaPercentual != null ? `${Number(p.taxaPercentual).toLocaleString('pt-BR')}% ` : ''}
+                                                                    {p.taxaRepassada ? '(repassada)' : '(absorvida)'}: {formatCurrency(p.taxaCents)}
+                                                                </p>
+                                                                {p.acrescimoCents > 0 && (
+                                                                    <p className="text-xs text-gray-600 tabular-nums">Acréscimo pago pelo cliente: {formatCurrency(p.acrescimoCents)}</p>
+                                                                )}
+                                                                <p className="text-xs font-medium text-gray-800 tabular-nums">
+                                                                    Líquido para a loja: {formatCurrency(p.liquidoCents ?? p.amountCents - p.taxaCents)}
+                                                                </p>
+                                                            </>
+                                                        )}
                                                     </div>
                                                 </div>
                                             ))}
@@ -1248,13 +1284,16 @@ export default function OrdersPage() {
                                     {splitPayments.map((p, idx) => (
                                         <div key={idx} className="flex justify-between items-center bg-gray-50 p-3 rounded-lg border border-gray-100">
                                             <div>
-                                                <p className="font-medium text-sm text-gray-900">{p.method}</p>
+                                                <p className="font-medium text-sm text-gray-900">{NOME_METODO[p.method] ?? p.method}</p>
                                                 {p.installments > 1 && (
-                                                    <p className="text-xs text-gray-500">{p.installments}x de {formatCurrency(Math.floor(p.amountCents / p.installments))}</p>
+                                                    <p className="text-xs text-gray-500">{p.installments}x de {formatCurrency(Math.floor(valoresAdicionados[idx].cobradoCents / p.installments))}</p>
+                                                )}
+                                                {descricaoTaxa(valoresAdicionados[idx]) && (
+                                                    <p className="text-xs text-amber-700">{descricaoTaxa(valoresAdicionados[idx])}</p>
                                                 )}
                                             </div>
                                             <div className="flex items-center gap-3">
-                                                <p className="font-bold text-gray-900">{formatCurrency(p.amountCents)}</p>
+                                                <p className="font-bold text-gray-900">{formatCurrency(valoresAdicionados[idx].cobradoCents)}</p>
                                                 <button onClick={() => handleRemovePayment(idx)} className="text-red-500 hover:text-red-700 p-1">
                                                     <XCircle className="w-4 h-4" />
                                                 </button>
@@ -1309,13 +1348,20 @@ export default function OrdersPage() {
                                                 onChange={(e) => setPaymentDraft({ ...paymentDraft, installments: parseInt(e.target.value) })}
                                                 className="w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm py-2 px-3"
                                             >
-                                                {[...Array(12)].map((_, i) => (
-                                                    <option key={i + 1} value={i + 1}>
-                                                        {i + 1}x de {formatCurrency(Math.floor(paymentDraft.amountCents / (i + 1)))}
-                                                    </option>
-                                                ))}
+                                                {[...Array(12)].map((_, i) => {
+                                                    const v = valoresDoPagamento(taxasMaquininha, 'CREDIT_CARD', i + 1, paymentDraft.amountCents);
+                                                    return (
+                                                        <option key={i + 1} value={i + 1}>
+                                                            {i + 1}x de {formatCurrency(Math.floor(v.cobradoCents / (i + 1)))}
+                                                            {v.acrescimoCents > 0 ? ` (total ${formatCurrency(v.cobradoCents)})` : ''}
+                                                        </option>
+                                                    );
+                                                })}
                                             </select>
                                         </div>
+                                    )}
+                                    {descricaoTaxa(valoresRascunho) && (
+                                        <p className="col-span-2 text-xs text-amber-700">{descricaoTaxa(valoresRascunho)}</p>
                                     )}
                                 </div>
                                 <Button
@@ -1330,6 +1376,21 @@ export default function OrdersPage() {
                             <div className="bg-green-50 border border-green-200 text-green-800 p-4 rounded-xl text-center flex flex-col items-center justify-center gap-2 mb-6">
                                 <CheckCircle className="w-8 h-8 text-green-500" />
                                 <p className="font-medium">Total distribuído com sucesso!</p>
+                            </div>
+                        )}
+
+                        {splitPayments.length > 0 && (totalAcrescimo > 0 || totalLiquido !== totalCobrado) && (
+                            <div className="mb-4 rounded-lg border bg-gray-50 p-3 text-sm space-y-1 tabular-nums">
+                                {totalAcrescimo > 0 && (
+                                    <p className="flex justify-between">
+                                        <span className="text-gray-600">Total a cobrar do cliente (com acréscimo da maquininha)</span>
+                                        <b>{formatCurrency(totalCobrado)}</b>
+                                    </p>
+                                )}
+                                <p className="flex justify-between">
+                                    <span className="text-gray-600">A loja recebe (depois das taxas)</span>
+                                    <b>{formatCurrency(totalLiquido)}</b>
+                                </p>
                             </div>
                         )}
 

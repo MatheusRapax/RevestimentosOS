@@ -264,7 +264,7 @@ const GROUPS: Group[] = [
                 ],
                 steps: [
                     <><b>Novo Orçamento</b> → cliente, (arquiteto), itens (por área m² ou caixas), ajustes globais. Salvar.</>,
-                    <><b>Abrir PDF</b> para enviar ao cliente. Use <b>Enviar</b> quando mandar oficialmente.</>,
+                    <>Para mandar ao cliente, use <b>Imprimir / PDF</b> no orçamento: escolha o modelo e confira o <b>Nome do arquivo</b> (vem &quot;Orçamento Nº - Nome do cliente&quot; e pode ser editado). <b>Baixar PDF</b> salva o arquivo com esse nome; no celular, <b>Compartilhar</b> manda o PDF direto (WhatsApp, e-mail…) já com o nome certo; <b>Imprimir</b> usa o mesmo nome ao &quot;Salvar como PDF&quot;. Na lista de orçamentos, o botão de PDF baixa com o nome padrão. Use <b>Enviar</b> quando mandar oficialmente.</>,
                     <>Cliente aceitou → <b>Aprovar</b> → <b>Converter em Pedido</b>. O orçamento fica <Mono>Convertido</Mono>.</>,
                     <>Cliente recusou → <b>Rejeitar</b> (pede o motivo). Dá para <b>Reabrir</b> depois. <b>Duplicar</b> aproveita um parecido.</>,
                     <>Preço do produto mudou depois de criar o orçamento? Reabra para editar e clique em{' '}
@@ -339,7 +339,7 @@ const GROUPS: Group[] = [
                     },
                 ],
                 steps: [
-                    <>Abra o pedido → <b>Confirmar / Pago</b> → informe o(s) pagamento(s) (PIX, cartão, dinheiro, boleto — dá para dividir) → <b>Confirmar</b>.</>,
+                    <>Abra o pedido → <b>Confirmar / Pago</b> → informe o(s) pagamento(s) (PIX, cartão, dinheiro, boleto — dá para dividir) → <b>Confirmar</b>. Com taxa da maquininha cadastrada, cada pagamento mostra a taxa e se ela é repassada (quanto o cliente paga, com o acréscimo) ou absorvida (quanto a loja recebe); as parcelas do crédito já aparecem com o acréscimo, e no fim aparecem o <b>total a cobrar do cliente</b> e o que a loja recebe. Na aba financeira do pedido ficam o bruto, a taxa e o líquido de cada pagamento.</>,
                     <>Falta material? <b>Aguardar Material</b> e siga o <A href="#fluxo-compra">fluxo B</A>.</>,
                     <>Estoque reservado → <b>Marcar como Pronto</b>.</>,
                     <>Retirada na loja → <b>Retirado na Loja</b>. Entrega → agende em <A href="#entregas">Expedição</A> (o status do pedido muda sozinho).</>,
@@ -1217,13 +1217,14 @@ const GROUPS: Group[] = [
                 title: 'Configurações Globais',
                 lead: (
                     <>
-                        Valores padrão da loja inteira. Hoje há <b>uma</b> configuração aqui: a{' '}
-                        <b>Taxa de Entrega Padrão</b>.
+                        Valores padrão da loja inteira: a <b>Taxa de Entrega Padrão</b> e as{' '}
+                        <b>Taxas da maquininha</b> (débito, crédito por número de parcelas, PIX etc.).
                     </>
                 ),
                 steps: [
                     <>Abra <b>Administração › Configurações Globais</b> e preencha <b>Taxa de Entrega Padrão (R$)</b>.</>,
                     <>Clique em <b>Salvar Alterações</b>. A partir daí, todo <A href="#orcamentos">orçamento novo</A> já vem com esse valor no campo de frete.</>,
+                    <>No cartão <b>Taxas da maquininha</b>, clique em <b>Nova taxa</b>: escolha a forma de pagamento (no crédito, também o número de parcelas), a taxa em % do contrato com a operadora (e a tarifa fixa por transação, se houver) e <b>quem paga</b>: <i>a loja absorve</i> (o cliente paga o valor normal e a loja recebe menos) ou <i>repassar ao cliente</i> (o cliente paga um acréscimo calculado para a loja receber o valor do pedido inteiro). O exemplo em R$ 1.000 mostra o efeito antes de salvar. Cada taxa salva na hora.</>,
                 ],
                 notes: [
                     {
