@@ -264,7 +264,7 @@ const GROUPS: Group[] = [
                 ],
                 steps: [
                     <><b>Novo Orçamento</b> → cliente, (arquiteto), itens (por área m² ou caixas), ajustes globais. Salvar.</>,
-                    <><b>Abrir PDF</b> para enviar ao cliente. Use <b>Enviar</b> quando mandar oficialmente.</>,
+                    <>Para mandar ao cliente, use <b>Imprimir / PDF</b> no orçamento: escolha o modelo e confira o <b>Nome do arquivo</b> (vem &quot;Orçamento Nº - Nome do cliente&quot; e pode ser editado). <b>Baixar PDF</b> salva o arquivo com esse nome; no celular, <b>Compartilhar</b> manda o PDF direto (WhatsApp, e-mail…) já com o nome certo; <b>Imprimir</b> usa o mesmo nome ao &quot;Salvar como PDF&quot;. Na lista de orçamentos, o botão de PDF baixa com o nome padrão. Use <b>Enviar</b> quando mandar oficialmente.</>,
                     <>Cliente aceitou → <b>Aprovar</b> → <b>Converter em Pedido</b>. O orçamento fica <Mono>Convertido</Mono>.</>,
                     <>Cliente recusou → <b>Rejeitar</b> (pede o motivo). Dá para <b>Reabrir</b> depois. <b>Duplicar</b> aproveita um parecido.</>,
                     <>Preço do produto mudou depois de criar o orçamento? Reabra para editar e clique em{' '}

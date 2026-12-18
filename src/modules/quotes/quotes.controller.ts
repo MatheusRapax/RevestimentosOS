@@ -14,6 +14,7 @@ import {
 import { Response } from 'express';
 import { QuotesService } from './quotes.service';
 import { QuotePdfService } from './pdf/quote-pdf.service';
+import { nomeDoPdfDoOrcamento } from './pdf/nome-do-pdf';
 import { CreateQuoteDto, CreateQuoteItemDto } from './dto/create-quote.dto';
 import { UpdateQuoteDto } from './dto/update-quote.dto';
 import { UpdateQuoteItemDto } from './dto/update-quote-item.dto';
@@ -53,9 +54,13 @@ export class QuotesController {
       templateId,
     );
 
+    const { nome, ascii } = nomeDoPdfDoOrcamento(
+      quote.number,
+      (quote as any).customer?.name,
+    );
     res.set({
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename=orcamento-${quote.number}.pdf`,
+      'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(nome)}`,
       'Content-Length': buffer.length,
     });
 

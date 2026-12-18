@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { EscopoVendasAviso } from '@/components/auth/escopo-vendas-aviso';
 import { useAuth } from '@/hooks/use-auth';
 import api from '@/lib/api';
+import { baixarArquivo, nomeDeArquivoPdf, nomeDoOrcamento } from '@/lib/arquivo-pdf';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -226,14 +227,14 @@ export default function OrcamentosPage() {
         }
     };
 
-    const handleOpenPdf = async (quoteId: string) => {
+    // Baixa o PDF com o nome "Orçamento Nº - Cliente" (para editar o nome, use o botão Imprimir / PDF do orçamento)
+    const handleOpenPdf = async (quoteId: string, numero?: number, cliente?: string) => {
         try {
             setLoadingAction(quoteId);
             const response = await api.get(`/quotes/${quoteId}/pdf`, {
                 responseType: 'blob'
             });
-            const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
-            window.open(url, '_blank');
+            baixarArquivo(new Blob([response.data], { type: 'application/pdf' }), nomeDeArquivoPdf(nomeDoOrcamento(numero, cliente)));
         } catch (err: any) {
             console.error('Error opening PDF:', err);
             setError(err.response?.data?.message || 'Erro ao abrir PDF');
@@ -435,7 +436,7 @@ export default function OrcamentosPage() {
                     size="sm"
                     variant="outline"
                     title="Abrir PDF"
-                    onClick={() => handleOpenPdf(quote.id)}
+                    onClick={() => handleOpenPdf(quote.id, quote.number, quote.customer?.name)}
                     disabled={isLoading}
                 >
                     <FileText className="h-3 w-3 mr-1" />

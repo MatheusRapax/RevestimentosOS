@@ -6,6 +6,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { formatPhone } from '@/lib/masks';
+import { baixarArquivo, compartilharArquivo, nomeDeArquivoPdf, nomeDoOrcamento, podeCompartilharArquivo } from '@/lib/arquivo-pdf';
+import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/use-auth';
 import { TransferirVendaBotao } from '@/components/vendas/transferir-venda-botao';
 import { Button } from '@/components/ui/button';
@@ -31,6 +33,7 @@ import {
     Ban,
     MoreHorizontal,
     EyeOff,
+    Share2,
 } from 'lucide-react';
 import {
     DropdownMenu,
@@ -179,6 +182,14 @@ export default function QuoteDetailPage() {
 
     // Print Dialog State
     const [isPrintDialogOpen, setIsPrintDialogOpen] = useState(false);
+    // Nome do PDF: vem "Orçamento Nº - Cliente" e pode ser editado antes de baixar, compartilhar ou imprimir
+    const [nomeArquivo, setNomeArquivo] = useState('');
+    const [podeCompartilhar, setPodeCompartilhar] = useState(false);
+    useEffect(() => setPodeCompartilhar(podeCompartilharArquivo()), []);
+    useEffect(() => {
+        if (isPrintDialogOpen && quote) setNomeArquivo(nomeDoOrcamento(quote.number, quote.customer?.name));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isPrintDialogOpen]);
     const { templates, isLoading: isLoadingTemplates } = useQuoteTemplates();
     const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
     const [isCompleteCustomerOpen, setIsCompleteCustomerOpen] = useState(false);
@@ -322,19 +333,20 @@ export default function QuoteDetailPage() {
         }
     };
 
+    const gerarPdf = async () => {
+        const response = await api.get(`/quotes/${quote!.id}/pdf`, {
+            params: { templateId: selectedTemplateId },
+            responseType: 'blob'
+        });
+        return new Blob([response.data], { type: 'application/pdf' });
+    };
+
+    // Baixa de verdade, com o nome escolhido (antes abria numa aba e o arquivo saía com o nome da página)
     const handleDownloadPdf = async () => {
         if (!quote) return;
         try {
             setActionLoading('pdf');
-            // Use selected template or default
-            const templateId = selectedTemplateId;
-
-            const response = await api.get(`/quotes/${quote.id}/pdf`, {
-                params: { templateId },
-                responseType: 'blob'
-            });
-            const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
-            window.open(url, '_blank');
+            baixarArquivo(await gerarPdf(), nomeDeArquivoPdf(nomeArquivo, nomeDoOrcamento(quote.number)));
             setIsPrintDialogOpen(false);
         } catch (err: any) {
             setError(err.response?.data?.message || 'Erro ao gerar PDF');
@@ -343,9 +355,26 @@ export default function QuoteDetailPage() {
         }
     };
 
+    // No celular: manda o PDF direto (WhatsApp, e-mail…) já com o nome certo
+    const handleSharePdf = async () => {
+        if (!quote) return;
+        try {
+            setActionLoading('share');
+            const compartilhou = await compartilharArquivo(await gerarPdf(), nomeDeArquivoPdf(nomeArquivo, nomeDoOrcamento(quote.number)));
+            if (compartilhou) setIsPrintDialogOpen(false);
+        } catch (err) {
+            const m = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+            toast.error(m || 'Não foi possível compartilhar o PDF. Use Baixar PDF.');
+        } finally {
+            setActionLoading(null);
+        }
+    };
+
     const handlePrint = () => {
         if (!quote) return;
-        const url = `/dashboard/orcamentos/${quote.id}/print?templateId=${selectedTemplateId}`;
+        // o nome vira o título da página de impressão: é o que o "Salvar como PDF" sugere
+        const nome = encodeURIComponent(nomeDeArquivoPdf(nomeArquivo, nomeDoOrcamento(quote.number)).replace(/\.pdf$/i, ''));
+        const url = `/dashboard/orcamentos/${quote.id}/print?templateId=${selectedTemplateId}&nome=${nome}`;
         window.open(url, '_blank');
         setIsPrintDialogOpen(false);
     };
@@ -489,7 +518,15 @@ export default function QuoteDetailPage() {
                                 </Select>
                             </div>
 
-                            <DialogFooter className="flex gap-2 sm:justify-start">
+                            <div className="pb-4">
+                                <label htmlFor="nome-arquivo-pdf" className="text-sm font-medium mb-2 block">Nome do arquivo</label>
+                                <div className="flex items-center gap-2">
+                                    <Input id="nome-arquivo-pdf" value={nomeArquivo} maxLength={120} onChange={(e) => setNomeArquivo(e.target.value)} />
+                                    <span className="text-sm text-gray-500">.pdf</span>
+                                </div>
+                            </div>
+
+                            <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-start">
                                 <Button
                                     type="button"
                                     variant="secondary"
@@ -508,6 +545,18 @@ export default function QuoteDetailPage() {
                                     <Download className="mr-2 h-4 w-4" />
                                     {actionLoading === 'pdf' ? 'Gerando PDF...' : 'Baixar PDF'}
                                 </Button>
+                                {podeCompartilhar && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={handleSharePdf}
+                                        disabled={actionLoading === 'share'}
+                                        className="flex-1"
+                                    >
+                                        <Share2 className="mr-2 h-4 w-4" />
+                                        {actionLoading === 'share' ? 'Gerando PDF...' : 'Compartilhar'}
+                                    </Button>
+                                )}
                             </DialogFooter>
                         </DialogContent>
                     </Dialog>
