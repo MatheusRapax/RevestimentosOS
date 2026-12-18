@@ -20,13 +20,93 @@ import {
 type PrismaLike = PrismaService | Prisma.TransactionClient;
 import { startOfMonth, endOfMonth, subMonths, format, subDays } from 'date-fns';
 import { conferirParcelas, hojeIso } from './parcelas-boleto';
+import { TaxasPagamentoService } from './taxas-pagamento.service';
+import { ValoresDoPagamento } from './taxas-pagamento';
 
 @Injectable()
 export class FinanceService {
+  private readonly taxas: TaxasPagamentoService;
+
   constructor(
     private prisma: PrismaService,
     private auditService: AuditService,
-  ) {}
+    taxas?: TaxasPagamentoService,
+  ) {
+    this.taxas = taxas ?? new TaxasPagamentoService(prisma);
+  }
+
+  /**
+   * Registra os pagamentos de um pedido com a taxa da maquininha da loja (TaxaPagamento). Cada `amountCents`
+   * recebido é a parte do valor do pedido que o pagamento quita; com taxa repassada o cliente paga a mais
+   * (acréscimo), lançado como cobrança na conta dele para o saldo fechar em zero. O pedido guarda a soma dos
+   * acréscimos em `acrescimoPagamentoCents`.
+   */
+  async registrarPagamentosDoPedido(
+    clinicId: string,
+    pedido: { id: string; number: number; customerId: string | null },
+    pagamentos: {
+      method: string;
+      amountCents: number;
+      installments?: number;
+    }[],
+    userId?: string,
+    tx?: PrismaLike,
+  ) {
+    const db = tx ?? this.prisma;
+    const simulacao = await this.taxas.simular(
+      clinicId,
+      pagamentos.map((p) => ({
+        metodo: p.method,
+        parcelas: p.installments || 1,
+        valorCents: p.amountCents,
+      })),
+      db,
+    );
+    const desc = `Pagamento Pedido #${pedido.number}`;
+    for (const v of simulacao.pagamentos) {
+      await this.registerPayment(
+        clinicId,
+        null,
+        v.cobradoCents,
+        v.metodo,
+        desc,
+        v.parcelas,
+        userId,
+        pedido.customerId ?? undefined,
+        pedido.id,
+        tx,
+        v,
+      );
+    }
+    const acrescimo = simulacao.totais.acrescimoCents;
+    if (acrescimo > 0 && pedido.customerId) {
+      const account = await this.getOrCreateAccount(
+        clinicId,
+        null,
+        pedido.customerId,
+        db,
+      );
+      await db.transaction.create({
+        data: {
+          clinicId,
+          customerId: pedido.customerId,
+          accountId: account.id,
+          type: TransactionType.CHARGE,
+          amountCents: acrescimo,
+          description: `Acréscimo da maquininha - Pedido #${pedido.number}`,
+        },
+      });
+      await db.patientAccount.update({
+        where: { id: account.id },
+        data: { balanceCents: { decrement: acrescimo } },
+      });
+      await db.order.update({
+        where: { id: pedido.id },
+        data: { acrescimoPagamentoCents: { increment: acrescimo } },
+      });
+    }
+    return simulacao;
+  }
 
   /**
    * Get or create patient/customer account
@@ -378,11 +458,31 @@ export class FinanceService {
         }),
       );
 
+      // Taxas da maquininha dos pagamentos do período (o caixa considera o líquido)
+      const [taxasMes, taxasMesAnterior] = await Promise.all(
+        [
+          [startDate, endDate],
+          [prevStartDate, prevEndDate],
+        ].map(([de, ate]) =>
+          this.prisma.payment.aggregate({
+            _sum: { taxaCents: true },
+            where: {
+              clinicId,
+              status: 'APPROVED',
+              paidAt: { gte: de, lte: ate },
+            },
+          }),
+        ),
+      );
+      const taxasCents = taxasMes._sum?.taxaCents || 0;
+      const prevTaxasCents = taxasMesAnterior._sum?.taxaCents || 0;
+
       // Calculate Metrics
-      const revenue = currentRevenue._sum?.amountCents || 0; // dinheiro recebido
+      const revenue = currentRevenue._sum?.amountCents || 0; // dinheiro recebido (bruto)
       const billedCents = currentBilled._sum?.totalCents || 0; // pedidos faturados
       const expenses = currentExpenses._sum?.amountCents || 0;
-      const profit = revenue - expenses;
+      const netRevenue = revenue - taxasCents; // o que a loja recebe depois da maquininha
+      const profit = netRevenue - expenses;
       const averageTicket =
         currentOrdersCount > 0 ? Math.round(billedCents / currentOrdersCount) : 0;
       const conversionRate =
@@ -391,7 +491,10 @@ export class FinanceService {
           : 0;
 
       const prevRevenueCents = prevRevenue._sum?.amountCents || 0;
-      const prevProfit = prevRevenueCents - (prevExpenses._sum?.amountCents || 0);
+      const prevProfit =
+        prevRevenueCents -
+        prevTaxasCents -
+        (prevExpenses._sum?.amountCents || 0);
 
       console.log(
         `[FinanceService] Returning stats: Revenue=${revenue}, Profit=${profit}`,
@@ -400,6 +503,8 @@ export class FinanceService {
       return {
         currentMonth: {
           revenue,
+          taxasCents,
+          netRevenue,
           billedCents,
           expenses,
           profit,
@@ -410,6 +515,8 @@ export class FinanceService {
         },
         previousMonth: {
           revenue: prevRevenueCents,
+          taxasCents: prevTaxasCents,
+          netRevenue: prevRevenueCents - prevTaxasCents,
           billedCents: prevBilled._sum?.totalCents || 0,
           expenses: prevExpenses._sum?.amountCents || 0,
           profit: prevProfit,
@@ -718,7 +825,12 @@ export class FinanceService {
     const db = tx ?? this.prisma;
     const order = await db.order.findFirst({
       where: { id: orderId, clinicId },
-      select: { id: true, number: true, customerId: true },
+      select: {
+        id: true,
+        number: true,
+        customerId: true,
+        acrescimoPagamentoCents: true,
+      },
     });
     if (!order?.customerId) return null;
 
@@ -763,6 +875,24 @@ export class FinanceService {
       where: { id: account.id },
       data: { balanceCents: { increment: chargeTx.amountCents } },
     });
+
+    // 1b. Reverte o acréscimo da maquininha cobrado do cliente, se houve (o pagamento estornado abaixo o inclui)
+    if (order.acrescimoPagamentoCents > 0) {
+      await db.transaction.create({
+        data: {
+          clinicId,
+          customerId: order.customerId,
+          accountId: account.id,
+          type: TransactionType.ADJUSTMENT,
+          amountCents: order.acrescimoPagamentoCents,
+          description: `Estorno do acréscimo da maquininha - Pedido #${order.number} cancelado`,
+        },
+      });
+      await db.patientAccount.update({
+        where: { id: account.id },
+        data: { balanceCents: { increment: order.acrescimoPagamentoCents } },
+      });
+    }
 
     // 2. Estorna pagamentos aprovados, se houver
     const paidAgg = await db.payment.aggregate({
@@ -904,6 +1034,8 @@ export class FinanceService {
     customerId?: string,
     orderId?: string,
     tx?: PrismaLike,
+    /** Taxa da maquininha calculada para este pagamento (amountCents = cobrado). */
+    valores?: ValoresDoPagamento,
   ) {
     if (amountCents <= 0) {
       throw new BadRequestException('Valor deve ser positivo');
@@ -932,6 +1064,11 @@ export class FinanceService {
         status: 'APPROVED',
         installments,
         paidAt: new Date(),
+        taxaCents: valores?.taxaCents ?? 0,
+        acrescimoCents: valores?.acrescimoCents ?? 0,
+        liquidoCents: valores?.liquidoCents ?? amountCents,
+        taxaPercentual: valores?.taxaPercentual ?? null,
+        taxaRepassada: valores?.taxaRepassada ?? false,
       },
     });
 

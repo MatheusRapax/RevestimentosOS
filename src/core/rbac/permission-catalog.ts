@@ -626,7 +626,7 @@ export const CATALOGO: Record<string, InfoPermissao> = {
     'administracao',
     'Configurações da loja',
     'Alterar configurações da loja',
-    'Taxa de entrega padrão e modelos (templates) de orçamento.',
+    'Taxa de entrega padrão, taxas da maquininha (débito, crédito e parcelas) e modelos (templates) de orçamento.',
     {
       tela: 'Administração › Configurações Globais e Templates',
       sensivel: true,

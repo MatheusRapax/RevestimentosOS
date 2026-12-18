@@ -180,6 +180,7 @@ model Clinic {
   notices                  Notice[]
   dashboardConfigs         UserDashboardConfig[]
   storeSettings            StoreSettings?
+  taxasPagamento TaxaPagamento[]
   specialties              Specialty[]
   professionalWorkingHours ProfessionalWorkingHours[]
   procedureCatalog         Procedure[]
@@ -1119,6 +1120,14 @@ model Payment {
   method       PaymentMethod
   status       PaymentStatus @default(PENDING)
   installments Int           @default(1)
+  // Taxa da maquininha (TaxaPagamento): amountCents é o que o cliente pagou (bruto). acrescimoCents é a parte
+  // repassada ao cliente (fica fora da NF-e até o contador decidir); taxaCents é o que a operadora fica;
+  // liquidoCents é o que a loja recebe. Pagamento sem taxa: taxa 0 e líquido = bruto.
+  taxaCents      Int     @default(0)
+  acrescimoCents Int     @default(0)
+  liquidoCents   Int?
+  taxaPercentual Float?
+  taxaRepassada  Boolean @default(false)
   externalId   String? // ID do gateway
   gatewayData  Json? // Dados do gateway
   paidAt       DateTime?
@@ -1452,6 +1461,10 @@ model Order {
   // Entrega em endereço diferente do cadastro do cliente (A23): { logradouro, numero, complemento?, bairro,
   // municipio, codigoMunicipio, uf, cep, cnpjCpf?, nome?, ie? }. Vai na NF-e como `entrega`.
   entregaEndereco Json?
+
+  // Acréscimo de taxa da maquininha repassado ao cliente (soma dos Payment.acrescimoCents). O total do pedido
+  // (totalCents) continua sendo o valor dos produtos; o cliente paga totalCents + acrescimoPagamentoCents.
+  acrescimoPagamentoCents Int @default(0)
 
   // Volumes transportados (A23, frete.volumes da NF-e). Tudo opcional.
   volumesQuantidade Int?
@@ -2039,6 +2052,28 @@ model StoreSettings {
   updatedAt DateTime @updatedAt
 
   clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+}
+
+// Taxas da maquininha por forma de pagamento e número de parcelas (dados da loja).
+// repassar = true: o cliente paga o acréscimo e a loja recebe o valor cheio; false: a loja absorve a taxa.
+model TaxaPagamento {
+  id              String        @id @default(uuid())
+  clinicId        String
+  metodo          PaymentMethod
+  parcelas        Int           @default(1)
+  percentual      Float // % cobrado pela operadora
+  tarifaFixaCents Int           @default(0) // tarifa fixa por transação, se houver
+  repassar        Boolean       @default(false)
+  ativo           Boolean       @default(true)
+  observacao      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@unique([clinicId, metodo, parcelas])
+  @@index([clinicId])
 }
 
 // Business: Occurrence (RMA / Gestão de Avarias)
