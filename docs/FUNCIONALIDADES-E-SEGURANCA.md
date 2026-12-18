@@ -29,6 +29,7 @@ Cada loja (tenant) tem seus dados isolados, seus usuários, seus papéis e os m�
 | Clientes | Cadastro com CPF/CNPJ, endereço e código IBGE; base da tributação | ✅ |
 | Arquitetos | Cadastro de parceiros (base da comissão) | ✅ |
 | Orçamentos | Itens por m² convertidos em caixas, atualizar preços, ambientes de venda, templates | ✅ |
+| PDF com nome do orçamento | Baixar PDF salva de verdade (no celular também) com o nome editável, que vem "Orçamento Nº - Cliente"; Compartilhar no celular; impressão, recibo e romaneio sugerem o mesmo padrão ao salvar como PDF | 🟡 |
 | Orçamento — duplicar item | Copia um item da linha com um clique | ✅ |
 | Orçamento — produto avulso no catálogo | Cria o produto real já na hora de orçar | ✅ |
 | Orçamento — ocultar desconto na impressão | O cliente vê o preço final sem o desconto por item | ✅ |
