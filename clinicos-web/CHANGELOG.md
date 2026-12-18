@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.24.0](https://github.com/MatheusRapax/RevestimentosOS/compare/v1.23.0...v1.24.0) (2026-12-18)
+
+
+### Features
+
+* **pagamentos:** taxas da maquininha por forma e parcelas, repassadas ou absorvidas ([76b93e4](https://github.com/MatheusRapax/RevestimentosOS/commit/76b93e4da31f01fe9538cd2fd02669c449b64dc3))
+* **web:** taxas da maquininha nas configurações, no pagamento do pedido e no financeiro ([c5cad1e](https://github.com/MatheusRapax/RevestimentosOS/commit/c5cad1e5dabcb8898a5828c35cfff443d62c7c09))
+
+
+### Bug Fixes
+
+* **orcamentos:** Baixar PDF baixa de verdade, com nome editável "Orçamento Nº - Cliente" ([862bd85](https://github.com/MatheusRapax/RevestimentosOS/commit/862bd85acbde69a3871557f508f2f9e325e3acc8))
+
 ## [1.23.0](https://github.com/MatheusRapax/RevestimentosOS/compare/v1.22.0...v1.23.0) (2026-12-03)
 
 
