@@ -40,7 +40,7 @@ import {
     DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu';
 import Link from 'next/link';
-import { CompleteCustomerDialog } from '@/components/customers/complete-customer-dialog';
+import { useClienteDoOrcamento } from '@/components/quotes/cliente-do-orcamento';
 
 interface Quote {
     id: string;
@@ -77,8 +77,8 @@ export default function OrcamentosPage() {
     const [filterStatus, setFilterStatus] = useState<string>('ALL');
 
     const [loadingAction, setLoadingAction] = useState<string | null>(null);
-    const [isCompleteCustomerOpen, setIsCompleteCustomerOpen] = useState(false);
-    const [pendingCustomer, setPendingCustomer] = useState<Quote['customer'] | null>(null);
+    // Aprovar/converter exige cliente completo: a janela pede para completar ou associar e repete a ação
+    const clienteDoOrcamento = useClienteDoOrcamento();
     const [quoteToDuplicate, setQuoteToDuplicate] = useState<Quote | null>(null);
     const [quoteToReject, setQuoteToReject] = useState<Quote | null>(null);
     const [rejectReason, setRejectReason] = useState('');
@@ -195,14 +195,15 @@ export default function OrcamentosPage() {
     const handleApproveQuote = async (quote: Quote) => {
         try {
             setLoadingAction(quote.id);
-            await api.post(`/quotes/${quote.id}/approve`);
-            setSuccessMessage('Orçamento aprovado com sucesso!');
-            fetchQuotes();
-            // If customer has no document and no address, prompt to complete
-            if (!quote.customer.document && !quote.customer.address) {
-                setPendingCustomer(quote.customer);
-                setIsCompleteCustomerOpen(true);
-            }
+            await clienteDoOrcamento.executar({
+                quoteId: quote.id,
+                acao: 'aprovar',
+                fazer: () => api.post(`/quotes/${quote.id}/approve`),
+                depois: () => {
+                    setSuccessMessage('Orçamento aprovado com sucesso!');
+                    fetchQuotes();
+                },
+            });
         } catch (err: any) {
             setError(err.response?.data?.message || 'Erro ao aprovar orçamento');
         } finally {
@@ -213,13 +214,17 @@ export default function OrcamentosPage() {
     const handleConvertToOrder = async (quoteId: string) => {
         try {
             setLoadingAction(quoteId);
-            await api.post(`/quotes/${quoteId}/convert`);
-            setSuccessMessage('Pedido criado com sucesso!');
-
-            // Invalidate orders cache to ensure they appear in the orders list
-            queryClient.invalidateQueries({ queryKey: ['orders'] });
-
-            fetchQuotes();
+            await clienteDoOrcamento.executar({
+                quoteId,
+                acao: 'converter',
+                fazer: () => api.post(`/quotes/${quoteId}/convert`),
+                depois: () => {
+                    setSuccessMessage('Pedido criado com sucesso!');
+                    // Invalidate orders cache to ensure they appear in the orders list
+                    queryClient.invalidateQueries({ queryKey: ['orders'] });
+                    fetchQuotes();
+                },
+            });
         } catch (err: any) {
             setError(err.response?.data?.message || 'Erro ao converter orçamento');
         } finally {
@@ -721,16 +726,7 @@ export default function OrcamentosPage() {
                 </DialogContent>
             </Dialog>
 
-            <CompleteCustomerDialog
-                open={isCompleteCustomerOpen}
-                onOpenChange={(open) => {
-                    setIsCompleteCustomerOpen(open);
-                    if (!open) setPendingCustomer(null);
-                }}
-                customer={pendingCustomer}
-                onCompleted={fetchQuotes}
-                allowSkip
-            />
+            {clienteDoOrcamento.dialogo}
         </>
     );
 }

@@ -43,7 +43,9 @@ import {
     DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
-import { CompleteCustomerDialog } from '@/components/customers/complete-customer-dialog';
+import { CustomerFormDialog } from '@/components/customers/customer-form-dialog';
+import { useClienteDoOrcamento } from '@/components/quotes/cliente-do-orcamento';
+import { faltasDoCliente } from '@/lib/cliente-campos';
 import {
     Dialog,
     DialogContent,
@@ -193,6 +195,8 @@ export default function QuoteDetailPage() {
     const { templates, isLoading: isLoadingTemplates } = useQuoteTemplates();
     const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
     const [isCompleteCustomerOpen, setIsCompleteCustomerOpen] = useState(false);
+    // Aprovar/converter exige cliente completo: a janela pede para completar ou associar e repete a ação
+    const clienteDoOrcamento = useClienteDoOrcamento();
     const [isDuplicateDialogOpen, setIsDuplicateDialogOpen] = useState(false);
     const [isRejectDialogOpen, setIsRejectDialogOpen] = useState(false);
     const [rejectReason, setRejectReason] = useState('');
@@ -251,13 +255,15 @@ export default function QuoteDetailPage() {
         if (!quote) return;
         try {
             setActionLoading('approve');
-            await api.post(`/quotes/${quote.id}/approve`);
-            await fetchQuote();
-            // Open complete customer dialog if customer has incomplete data
-            const customer = quote.customer;
-            if (!customer.document && !customer.address) {
-                setIsCompleteCustomerOpen(true);
-            }
+            await clienteDoOrcamento.executar({
+                quoteId: quote.id,
+                acao: 'aprovar',
+                fazer: () => api.post(`/quotes/${quote.id}/approve`),
+                depois: () => {
+                    toast.success('Orçamento aprovado!');
+                    fetchQuote();
+                },
+            });
         } catch (err: any) {
             setError(err.response?.data?.message || 'Erro ao aprovar orçamento');
         } finally {
@@ -304,13 +310,17 @@ export default function QuoteDetailPage() {
         if (!quote) return;
         try {
             setActionLoading('convert');
-            const response = await api.post(`/quotes/${quote.id}/convert`);
-
-            // Invalidate orders cache to force refresh on next visit
-            queryClient.invalidateQueries({ queryKey: ['orders'] });
-            queryClient.invalidateQueries({ queryKey: ['quotes'] }); // Also refresh quotes list if needed elsewhere
-
-            router.push(`/dashboard/pedidos`);
+            await clienteDoOrcamento.executar({
+                quoteId: quote.id,
+                acao: 'converter',
+                fazer: () => api.post(`/quotes/${quote.id}/convert`),
+                depois: () => {
+                    // Invalidate orders cache to force refresh on next visit
+                    queryClient.invalidateQueries({ queryKey: ['orders'] });
+                    queryClient.invalidateQueries({ queryKey: ['quotes'] });
+                    router.push(`/dashboard/pedidos`);
+                },
+            });
         } catch (err: any) {
             setError(err.response?.data?.message || 'Erro ao converter orçamento em pedido');
         } finally {
@@ -637,13 +647,14 @@ export default function QuoteDetailPage() {
                                         <Package className="mr-2 h-4 w-4" />
                                         {actionLoading === 'convert' ? 'Convertendo...' : 'Converter em Pedido'}
                                     </DropdownMenuItem>
-                                    {!quote.customer.document && !quote.customer.address && hasPermission('customer.update') && (
-                                        <DropdownMenuItem onClick={() => setIsCompleteCustomerOpen(true)} className="text-amber-600 focus:text-amber-700">
-                                            <UserCheck className="mr-2 h-4 w-4" />
-                                            Completar Dados do Cliente
-                                        </DropdownMenuItem>
-                                    )}
                                 </>
+                            )}
+
+                            {quote.status !== 'CONVERTIDO' && faltasDoCliente(quote.customer).length > 0 && hasPermission('customer.update') && (
+                                <DropdownMenuItem onClick={() => setIsCompleteCustomerOpen(true)} className="text-amber-600 focus:text-amber-700">
+                                    <UserCheck className="mr-2 h-4 w-4" />
+                                    Completar Dados do Cliente
+                                </DropdownMenuItem>
                             )}
                         </DropdownMenuContent>
                     </DropdownMenu>
@@ -1128,13 +1139,19 @@ export default function QuoteDetailPage() {
                 )}
             </Card>
 
-            <CompleteCustomerDialog
+            <CustomerFormDialog
                 open={isCompleteCustomerOpen}
-                onOpenChange={setIsCompleteCustomerOpen}
-                customer={quote.customer}
-                allowSkip
-                onCompleted={() => fetchQuote()}
+                customerId={quote.customer?.id ?? null}
+                destacar={faltasDoCliente(quote.customer)}
+                aviso="Para aprovar o orçamento e gerar o pedido, o cliente precisa dos campos em vermelho."
+                onClose={() => setIsCompleteCustomerOpen(false)}
+                onSaved={() => {
+                    setIsCompleteCustomerOpen(false);
+                    toast.success('Cliente atualizado.');
+                    fetchQuote();
+                }}
             />
+            {clienteDoOrcamento.dialogo}
         </div>
     );
 }
