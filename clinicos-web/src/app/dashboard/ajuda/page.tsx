@@ -266,6 +266,7 @@ const GROUPS: Group[] = [
                     <><b>Novo Orçamento</b> → cliente, (arquiteto), itens (por área m² ou caixas), ajustes globais. Salvar.</>,
                     <>Para mandar ao cliente, use <b>Imprimir / PDF</b> no orçamento: escolha o modelo e confira o <b>Nome do arquivo</b> (vem &quot;Orçamento Nº - Nome do cliente&quot; e pode ser editado). <b>Baixar PDF</b> salva o arquivo com esse nome; no celular, <b>Compartilhar</b> manda o PDF direto (WhatsApp, e-mail…) já com o nome certo; <b>Imprimir</b> usa o mesmo nome ao &quot;Salvar como PDF&quot;. Na lista de orçamentos, o botão de PDF baixa com o nome padrão. Use <b>Enviar</b> quando mandar oficialmente.</>,
                     <>Cliente aceitou → <b>Aprovar</b> → <b>Converter em Pedido</b>. O orçamento fica <Mono>Convertido</Mono>.</>,
+                    <>Para <b>aprovar</b> ou <b>converter</b>, o cliente precisa ter <b>CPF/CNPJ, CEP, endereço, número (ou S/N), bairro, cidade e UF</b>. Se faltar algo, abre uma janela com duas saídas: <b>Completar cadastro</b> (os campos que faltam ficam em vermelho) ou <b>associar a um cliente já cadastrado</b> (busca por nome ou CPF/CNPJ; cada resultado mostra se o cadastro está completo). Depois disso a aprovação/conversão é feita sozinha, e a troca de cliente fica no histórico do orçamento. Assim nenhum pedido nasce com cliente sem dados.</>,
                     <>Cliente recusou → <b>Rejeitar</b> (pede o motivo). Dá para <b>Reabrir</b> depois. <b>Duplicar</b> aproveita um parecido.</>,
                     <>Preço do produto mudou depois de criar o orçamento? Reabra para editar e clique em{' '}
                         <b>Atualizar Preços</b> antes de salvar.</>,
@@ -376,9 +377,13 @@ const GROUPS: Group[] = [
                                 Falta <b>a classificação fiscal (NCM) ou a origem</b> de algum produto → o botão
                                 vira <Mono>Preencher Dados e Emitir</Mono>: escolha a classificação (atalhos de
                                 revestimento ou busca pelo nome) e a origem ali mesmo; os dados ficam salvos no
-                                produto e a nota já sai emitida em seguida. Falta <b>estado (UF), cidade ou código
-                                IBGE do cliente</b> → aparece um atalho <Mono>Editar Cliente</Mono> (ou os dados da
-                                empresa, se o problema for no cadastro da loja) direto no aviso. Cada aviso vem com
+                                produto e a nota já sai emitida em seguida. Problema no <b>cadastro do cliente</b> (CPF/CNPJ,
+                                IE, endereço, CEP, número, bairro, cidade, código IBGE, UF) → o botão{' '}
+                                <Mono>Editar Cliente</Mono> abre o cadastro desse cliente ali mesmo, por cima da
+                                revisão, com os campos do erro em vermelho; ao salvar, a revisão é refeita sozinha e
+                                mostra se ficou <b>Tudo certo — pronto para emitir</b>. Quem não pode editar clientes
+                                vê o botão desabilitado e o aviso para pedir a quem pode. Se o problema for no cadastro
+                                da loja, o atalho é para os dados da empresa. Cada aviso vem com
                                 a etiqueta de quem precisa agir: <b>Cliente</b>, <b>Produto</b> ou <b>Empresa</b>.
                             </>
                         ),
@@ -1689,7 +1694,7 @@ const FLOWS: FlowDoc[] = [
             },
             {
                 title: 'Aprovar e converter',
-                body: <>Cliente aceitou → no orçamento, <b>Enviar</b> → <b>Aprovar</b> → <b>Converter em Pedido</b>. Um pedido novo aparece em <b>Comercial › Pedidos</b> como <Mono>Criado</Mono>.</>,
+                body: <>Cliente aceitou → no orçamento, <b>Enviar</b> → <b>Aprovar</b> → <b>Converter em Pedido</b>. Um pedido novo aparece em <b>Comercial › Pedidos</b> como <Mono>Criado</Mono>. Se o cliente estiver incompleto, o sistema pede para completar o cadastro ou associar a um cliente já cadastrado antes de seguir.</>,
             },
             {
                 title: 'Receber o pagamento',
