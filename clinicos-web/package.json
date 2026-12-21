@@ -1,12 +1,13 @@
 {
   "name": "clinicos-web",
-  "version": "1.24.0",
+  "version": "1.25.0",
   "private": true,
   "scripts": {
     "dev": "next dev -p 3001",
     "build": "next build",
     "start": "next start -p 3001",
     "lint": "next lint",
+    "test": "node --test \"src/**/*.test.ts\"",
     "release": "standard-version"
   },
   "standard-version": {

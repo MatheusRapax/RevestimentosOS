@@ -1,4 +1,4 @@
 {
-  "version": "1.24.0",
-  "content": "### Features\n\n* **pagamentos:** taxas da maquininha por forma e parcelas, repassadas ou absorvidas\n* **web:** taxas da maquininha nas configurações, no pagamento do pedido e no financeiro\n\n### Bug Fixes\n\n* **orcamentos:** Baixar PDF baixa de verdade, com nome editável \"Orçamento Nº - Cliente\""
+  "version": "1.25.0",
+  "content": "### Features\n\n* **fiscal:** Editar Cliente abre o cadastro na própria revisão da nota\n* **orcamentos:** aprovar e converter exigem cliente completo; trocar o cliente do orçamento\n* **web:** atalho Financeiro > Taxas da Maquininha no menu\n* **web:** orçamento pede para completar ou associar o cliente antes de aprovar/converter"
 }

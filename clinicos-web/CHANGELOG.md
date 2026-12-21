@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.25.0](https://github.com/MatheusRapax/RevestimentosOS/compare/v1.24.0...v1.25.0) (2026-12-21)
+
+
+### Features
+
+* **fiscal:** Editar Cliente abre o cadastro na própria revisão da nota ([9508b82](https://github.com/MatheusRapax/RevestimentosOS/commit/9508b8295c1805a756237027025f3b102da5989f))
+* **orcamentos:** aprovar e converter exigem cliente completo; trocar o cliente do orçamento ([387660c](https://github.com/MatheusRapax/RevestimentosOS/commit/387660cd8e0c7ee9a0acbe87ae6c6389ccd587f8))
+* **web:** atalho Financeiro > Taxas da Maquininha no menu ([17ba8aa](https://github.com/MatheusRapax/RevestimentosOS/commit/17ba8aa195aa5cf2c863c8d05507b637ace8ae30))
+* **web:** orçamento pede para completar ou associar o cliente antes de aprovar/converter ([69d665f](https://github.com/MatheusRapax/RevestimentosOS/commit/69d665f7562c16c61f993bb508c86c1bcc26a0ef))
+
 ## [1.24.0](https://github.com/MatheusRapax/RevestimentosOS/compare/v1.23.0...v1.24.0) (2026-12-18)
 
 

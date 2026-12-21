@@ -102,6 +102,7 @@ const menuSections: MenuSection[] = [
         items: [
             { href: '/dashboard/financeiro', label: 'Visão Geral', icon: DollarSign, module: 'FINANCE', permission: 'finance.read' },
             { href: '/dashboard/financeiro/contas-a-pagar', label: 'Contas a Pagar', icon: CreditCard, module: 'FINANCE', permission: 'finance.read' },
+            { href: '/dashboard/financeiro/taxas-maquininha', label: 'Taxas da Maquininha', icon: Percent, module: 'FINANCE', permission: 'clinic.settings.manage' },
             { href: '/dashboard/financeiro/notas-servico', label: 'Notas de Serviço', icon: Landmark, module: 'FINANCE', permission: 'finance.read' },
             { href: '/dashboard/financeiro/vendedores', label: 'Comissões Vendedores', icon: Wallet, module: 'FINANCE', permission: 'commission.report.read' },
             { href: '/dashboard/financeiro/arquitetos', label: 'Comissões Arquitetos', icon: Landmark, module: 'FINANCE', permission: 'commission.report.read' },

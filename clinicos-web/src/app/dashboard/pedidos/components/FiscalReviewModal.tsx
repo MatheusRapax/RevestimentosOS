@@ -21,6 +21,8 @@ import api from '@/lib/api';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/use-auth';
 import { campoLabel, formatNcm, operacaoLabel } from '@/lib/fiscal-labels';
+import { camposParaDestacar } from '@/lib/cliente-campos';
+import { CustomerFormDialog } from '@/components/customers/customer-form-dialog';
 
 interface FiscalError {
   campo: string;
@@ -74,6 +76,8 @@ interface FiscalReviewModalProps {
   isOpen: boolean;
   onClose: () => void;
   orderId: string | null;
+  /** Cliente do pedido: "Editar Cliente" abre o cadastro dele aqui mesmo. */
+  customerId?: string | null;
   /** Emissão retornou "faltam dados fiscais no produto" — o pai abre o FastInputModal. */
   onMissingFiscalData: (
     products: {
@@ -119,6 +123,7 @@ export const FiscalReviewModal = ({
   isOpen,
   onClose,
   orderId,
+  customerId,
   onMissingFiscalData,
   onEmitted,
 }: FiscalReviewModalProps) => {
@@ -130,12 +135,12 @@ export const FiscalReviewModal = ({
   const { user, activeClinic: activeClinicId } = useAuth();
   const permissoes = user?.clinics.find((c) => c.id === activeClinicId)?.permissions || [];
   const podeVerDetalhes = Boolean(user?.isSuperAdmin) || permissoes.includes('fiscal.config');
+  const podeEditarCliente = Boolean(user?.isSuperAdmin) || permissoes.includes('customer.update');
+  const [editandoCliente, setEditandoCliente] = useState(false);
 
-  useEffect(() => {
-    if (!isOpen || !orderId) {
-      setResult(null);
-      return;
-    }
+  // A mesma validação que gera os erros; roda ao abrir e de novo depois de corrigir o cliente.
+  const validar = () => {
+    if (!orderId) return;
     setIsValidating(true);
     api
       .post(`/fiscal/validate/${orderId}`)
@@ -147,6 +152,16 @@ export const FiscalReviewModal = ({
         onClose();
       })
       .finally(() => setIsValidating(false));
+  };
+
+  useEffect(() => {
+    if (!isOpen || !orderId) {
+      setResult(null);
+      setEditandoCliente(false);
+      return;
+    }
+    validar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, orderId]);
 
   const handleEmit = async () => {
@@ -277,13 +292,32 @@ export const FiscalReviewModal = ({
                               : 'Peça a quem cuida da configuração fiscal da loja para corrigir os dados da empresa.'}
                           </p>
                         ))}
-                      {erros.some((e) => e.campo.startsWith('cliente.')) && (
-                        <a href="/dashboard/clientes" target="_blank" rel="noreferrer">
-                          <Button size="sm" variant="outline" className="gap-1.5 bg-white">
+                      {erros.some((e) => e.campo.startsWith('cliente.')) &&
+                        (podeEditarCliente && customerId ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="gap-1.5 bg-white"
+                            onClick={() => setEditandoCliente(true)}
+                          >
                             <UserCog className="h-3.5 w-3.5" /> Editar Cliente
                           </Button>
-                        </a>
-                      )}
+                        ) : (
+                          <div className="w-full space-y-1">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="gap-1.5 bg-white"
+                              disabled
+                              title="Peça a quem pode editar clientes para corrigir o cadastro"
+                            >
+                              <UserCog className="h-3.5 w-3.5" /> Editar Cliente
+                            </Button>
+                            <p className="text-sm text-red-800">
+                              Peça a quem pode editar clientes para corrigir o cadastro.
+                            </p>
+                          </div>
+                        ))}
                     </div>
                   )}
                 </div>
@@ -491,6 +525,21 @@ export const FiscalReviewModal = ({
             </div>
           </div>
         ) : null}
+
+        {customerId && (
+          <CustomerFormDialog
+            open={editandoCliente}
+            customerId={customerId}
+            onClose={() => setEditandoCliente(false)}
+            destacar={camposParaDestacar(result?.erros || [])}
+            aviso="Corrija os campos em vermelho. Ao salvar, a revisão da nota é refeita sozinha."
+            onSaved={() => {
+              setEditandoCliente(false);
+              toast.success('Cliente atualizado. Revisando a nota de novo...');
+              validar();
+            }}
+          />
+        )}
 
         <DialogFooter className="mt-2">
           <Button variant="outline" onClick={onClose} disabled={isEmitting}>
