@@ -1218,7 +1218,8 @@ const GROUPS: Group[] = [
                 lead: (
                     <>
                         Valores padrão da loja inteira: a <b>Taxa de Entrega Padrão</b> e as{' '}
-                        <b>Taxas da maquininha</b> (débito, crédito por número de parcelas, PIX etc.).
+                        <b>Taxas da maquininha</b> (débito, crédito por número de parcelas, PIX etc.). As taxas também têm atalho
+                        próprio no menu <b>Financeiro › Taxas da Maquininha</b>.
                     </>
                 ),
                 steps: [
