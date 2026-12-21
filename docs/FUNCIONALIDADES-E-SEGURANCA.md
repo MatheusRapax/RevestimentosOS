@@ -26,7 +26,9 @@ Cada loja (tenant) tem seus dados isolados, seus usuários, seus papéis e os m�
 ### Comercial
 | Funcionalidade | O que entrega | Status |
 |---|---|---|
-| Clientes | Cadastro com CPF/CNPJ, endereço e código IBGE; base da tributação | ✅ |
+| Clientes | Cadastro com CPF/CNPJ, endereço (rua, número, complemento, bairro) e código IBGE; base da tributação; o mesmo formulário serve a página de Clientes, a revisão fiscal e o orçamento | ✅ |
+| Orçamento só vira pedido com cliente completo | Aprovar e converter exigem CPF/CNPJ, CEP, rua, número (ou S/N), bairro, cidade e UF (o servidor recusa com `CLIENTE_INCOMPLETO`); a tela oferece completar o cadastro ou associar a um cliente já cadastrado (`PATCH /quotes/:id/cliente`, permissão de editar orçamento, só cliente ativo da mesma loja, registrado no histórico) e repete a ação sozinha | 🟡 |
+| Corrigir cliente na revisão fiscal | "Editar Cliente" abre o cadastro do cliente do pedido por cima da revisão, com os campos dos erros em vermelho e foco no primeiro; ao salvar, refaz a validação da nota; sem permissão de editar cliente o botão fica desabilitado com o aviso | 🟡 |
 | Arquitetos | Cadastro de parceiros (base da comissão) | ✅ |
 | Orçamentos | Itens por m² convertidos em caixas, atualizar preços, ambientes de venda, templates | ✅ |
 | PDF com nome do orçamento | Baixar PDF salva de verdade (no celular também) com o nome editável, que vem "Orçamento Nº - Cliente"; Compartilhar no celular; impressão, recibo e romaneio sugerem o mesmo padrão ao salvar como PDF | 🟡 |
@@ -163,7 +165,7 @@ Painel separado: **Lojas (tenants)**, **Usuários**, **Auditoria global**, **Pap
 | Códigos fiscais só para quem tem permissão | “Ver detalhes fiscais” exige `fiscal.config` | ✅ |
 | Deduplicação de emissão | O serviço fiscal deduplica por pedido; reenvio não gera segunda nota | ✅ |
 | Regras de PIS/COFINS da loja | Cartão na Configuração Fiscal para cadastrar CST e alíquotas de PIS/COFINS com vigência (listar, criar, editar, encerrar); a regra da loja vale sobre a do sistema e aparece na revisão da nota | 🟡 |
-| Taxas da maquininha | Taxa por forma de pagamento e por número de parcelas no crédito, repassada ao cliente (acréscimo calculado para a loja receber o valor cheio) ou absorvida pela loja; o pagamento guarda bruto, taxa, acréscimo e líquido; painel financeiro com taxas e receita líquida | 🟡 |
+| Taxas da maquininha | Taxa por forma de pagamento e por número de parcelas no crédito, repassada ao cliente (acréscimo calculado para a loja receber o valor cheio) ou absorvida pela loja; o pagamento guarda bruto, taxa, acréscimo e líquido; painel financeiro com taxas e receita líquida; configuração em Financeiro › Taxas da Maquininha (ou Configurações Globais) | 🟡 |
 | Venda a prazo em parcelas | “Gerar boletos (a prazo)” no pedido: parcelas com vencimentos e valores ajustáveis; cada boleto sai na nota como duplicata (001, 002…) e o pedido com boletos já pode emitir | 🟡 |
 | Entrega e volumes na nota | Cartão “Dados da nota fiscal” no pedido: entrega em outro endereço (com o recebedor, se for outra pessoa) e volumes; vão na NF-e | 🟡 |
 | Logo e contatos da loja na nota | O logo que a loja já tem (ou o do modelo de orçamento padrão) vai sozinho para o DANFE no setup e sempre que é trocado; telefone e e-mail do Perfil do Emitente (ou do modelo); recusa da imagem aparece na tela; telefone e e-mail do cliente também vão | 🟡 |

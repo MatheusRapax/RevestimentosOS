@@ -1421,6 +1421,7 @@ export default function OrdersPage() {
                 isOpen={isReviewModalOpen}
                 onClose={() => setIsReviewModalOpen(false)}
                 orderId={displayOrder?.id || null}
+                customerId={displayOrder?.customer?.id || displayOrder?.customerId || null}
                 onMissingFiscalData={(products) => {
                     setMissingFiscalProducts(products);
                     setIsFastInputModalOpen(true);

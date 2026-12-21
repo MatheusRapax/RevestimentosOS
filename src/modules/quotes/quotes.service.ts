@@ -4,6 +4,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { exigirClienteCompleto } from '../customers/cliente-completo';
 import { SalesScope, filtroDoVendedor } from '../../core/rbac/sales-scope';
 import { CreateQuoteDto, CreateQuoteItemDto } from './dto/create-quote.dto';
 import { UpdateQuoteDto } from './dto/update-quote.dto';
@@ -531,6 +532,8 @@ export class QuotesService {
         'Apenas orçamentos enviados podem ser aprovados',
       );
     }
+    // Nenhum pedido nasce com cliente sem dados: completa o cadastro ou troca pelo cliente já cadastrado
+    exigirClienteCompleto(quote.customer, 'aprovar o orçamento');
 
     return this.prisma.quote.update({
       where: { id },
@@ -546,6 +549,52 @@ export class QuotesService {
         },
       },
     });
+  }
+
+  /**
+   * Associa o orçamento a outro cliente já cadastrado (ex.: o cliente rápido do balcão já existia completo).
+   * Vale enquanto o orçamento não virou pedido nem foi rejeitado.
+   */
+  async trocarCliente(
+    id: string,
+    clinicId: string,
+    userId: string,
+    customerId: string,
+  ) {
+    const quote = await this.findOne(id, clinicId);
+    const abertos: QuoteStatus[] = [
+      QuoteStatus.EM_ORCAMENTO,
+      QuoteStatus.AGUARDANDO_APROVACAO,
+      QuoteStatus.APROVADO,
+    ];
+    if (!abertos.includes(quote.status)) {
+      throw new BadRequestException(
+        'Só dá para trocar o cliente de orçamento que ainda não virou pedido nem foi rejeitado.',
+      );
+    }
+    if (quote.customerId === customerId) return this.findOne(id, clinicId);
+    const novo = await this.prisma.customer.findFirst({
+      where: { id: customerId, clinicId },
+      select: { id: true, name: true, isActive: true },
+    });
+    if (!novo)
+      throw new NotFoundException('Cliente não encontrado nesta loja.');
+    if (!novo.isActive)
+      throw new BadRequestException('Este cliente está inativo.');
+    await this.prisma.quote.update({
+      where: { id },
+      data: {
+        customerId: novo.id,
+        history: {
+          create: {
+            userId,
+            action: 'ALTERADO',
+            notes: `Cliente trocado: ${quote.customer?.name ?? '-'} → ${novo.name}`,
+          },
+        },
+      },
+    });
+    return this.findOne(id, clinicId);
   }
 
   async rejectQuote(
@@ -626,6 +675,8 @@ export class QuotesService {
         'Apenas orçamentos aprovados podem ser convertidos em pedido',
       );
     }
+    // aprovado antes da regra (ou cadastro mexido depois): confere de novo antes de gerar o pedido
+    exigirClienteCompleto(quote.customer, 'converter em pedido');
 
     // Gera número do pedido
     const lastOrder = await this.prisma.order.findFirst({

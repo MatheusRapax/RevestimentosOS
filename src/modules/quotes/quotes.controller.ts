@@ -17,6 +17,7 @@ import { QuotePdfService } from './pdf/quote-pdf.service';
 import { nomeDoPdfDoOrcamento } from './pdf/nome-do-pdf';
 import { CreateQuoteDto, CreateQuoteItemDto } from './dto/create-quote.dto';
 import { UpdateQuoteDto } from './dto/update-quote.dto';
+import { TrocarClienteDto } from './dto/trocar-cliente.dto';
 import { UpdateQuoteItemDto } from './dto/update-quote-item.dto';
 import { JwtAuthGuard } from '../../core/auth/guards/jwt.guard';
 import { TenantGuard } from '../../core/tenant/guards/tenant.guard';
@@ -118,6 +119,22 @@ export class QuotesController {
   @Permissions(PERMISSIONS.QUOTE_UPDATE)
   approveQuote(@Request() req: any, @Param('id') id: string) {
     return this.quotesService.approveQuote(id, req.clinicId, req.user.id);
+  }
+
+  // Associa o orçamento a um cliente já cadastrado (quando o cliente do orçamento está incompleto ou duplicado)
+  @Patch(':id/cliente')
+  @Permissions(PERMISSIONS.QUOTE_UPDATE)
+  trocarCliente(
+    @Request() req: any,
+    @Param('id') id: string,
+    @Body() dto: TrocarClienteDto,
+  ) {
+    return this.quotesService.trocarCliente(
+      id,
+      req.clinicId,
+      req.user.id,
+      dto.customerId,
+    );
   }
 
   @Post(':id/convert')
