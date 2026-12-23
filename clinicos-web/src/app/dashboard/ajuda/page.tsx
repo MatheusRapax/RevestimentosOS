@@ -757,6 +757,24 @@ const GROUPS: Group[] = [
                             </>
                         ),
                     },
+                    {
+                        tone: 'info',
+                        label: 'Importar o XML da nota do fornecedor',
+                        body: (
+                            <>
+                                Em <Mono>Importar XML</Mono>, cada item da nota vira uma pendência. Ao resolver, o sistema
+                                procura o produto pelo <b>código de barras (EAN)</b>, depois pelo <b>código do fornecedor</b>{' '}
+                                e só então pelo nome. A quantidade e o custo vêm <b>na unidade da nota</b>: nota em M² traz
+                                m² e <b>custo do m²</b>; o sistema converte para caixas e calcula o <b>custo da caixa</b>{' '}
+                                (custo do m² × m²/caixa) — ex.: 213,84 m² a R$ 39,90 de um porcelanato de 2,97 m²/cx = 72
+                                caixas a R$ 118,50. Se digitar a quantidade em <b>CX</b>, o custo é o <b>da caixa</b>. A
+                                entrada atualiza só o <b>custo médio</b> do produto, <b>nunca o preço de venda</b> (que vem
+                                do markup ou do preço manual). <b>NCM, CEST e origem</b> da nota preenchem o que o produto
+                                ainda não tem; para trocar os que já estão cadastrados, marque{' '}
+                                <Mono>Substituir NCM, CEST e origem…</Mono> antes de confirmar.
+                            </>
+                        ),
+                    },
                 ],
             },
             {

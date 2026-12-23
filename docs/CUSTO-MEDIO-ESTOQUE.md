@@ -76,6 +76,8 @@ Nenhuma migração de schema. Único ponto alterado: passo *2c* do `confirmEntry
 | Produto com saldo mas **`costCents = 0`** (nunca precificado) | idem — a entrada define o custo |
 | Vários itens da **mesma NF** para o mesmo produto | a média é aplicada item a item, em cascata (o 2º item já enxerga o saldo/custo do 1º) |
 | Entrada com quantidade fracionária (ex.: 0,5 caixa) | suportado — a média usa os valores reais, arredonda só no fim (`Math.round`) |
+| Item de produto de **área** (`boxCoverage > 0`) | `StockEntryItem.unitCost` é o custo **do m²** e `quantity` é em **caixas**; custo da caixa = `unitCost × boxCoverage` e total do item = `quantity × boxCoverage × unitCost` (`src/modules/stock/custo-da-entrada.ts`). A tela manda o custo do m² quando a nota vem em M² e divide pela cobertura quando o custo é digitado por caixa |
+| Correção de 23/12/2026 | antes, nota em M² mandava o custo da **caixa** como se fosse do m² e o custo do produto saía multiplicado duas vezes pela cobertura (ex.: R$ 352 em vez de R$ 118,50). Entradas confirmadas antes disso podem ter deixado o custo médio alto: confira e corrija o custo do produto no cadastro |
 
 ---
 
