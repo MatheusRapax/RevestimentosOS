@@ -136,6 +136,7 @@ export interface AddItemData {
     cest?: string;
     cfop?: string;
     cst?: string;
+    origin?: number;
     valueICMS?: number;
     rateICMS?: number;
     valueIPI?: number;

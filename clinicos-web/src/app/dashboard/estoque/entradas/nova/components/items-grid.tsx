@@ -13,6 +13,7 @@ import { Loader2, Trash2, Plus, Check, ChevronsUpDown, AlertTriangle, Link2, Unl
 import { cn } from '@/lib/utils';
 import { NFeItem } from '@/lib/nfe-parser';
 import api from '@/lib/api';
+import { custoParaOServidor, unidadeDoXml, type UnidadeDaEntrada } from '@/lib/custo-entrada';
 import { ItemFiscalForm } from './item-fiscal-form';
 import { AdHocProductModal } from '@/components/products/ad-hoc-product-modal';
 
@@ -32,6 +33,9 @@ interface Product {
     id: string;
     name: string;
     sku?: string;
+    gtin?: string | null;
+    barcode?: string | null;
+    supplierCode?: string | null;
     unit?: string;
     boxCoverage?: number;
     piecesPerBox?: number;
@@ -105,18 +109,22 @@ export function ItemsGrid({ items, onAdd, onRemove, isLoading, readOnly, pending
         let matchedPoItemId = purchaseOrderItemId;
         
         let finalQuantity = parseFloat(quantity);
-        let finalUnitCost = unitCost ? parseFloat(unitCost) : undefined;
         const selectedProductObj = selectedProduct;
+        // O custo digitado vale para a unidade da quantidade (m², caixa ou unidade). O servidor guarda por m² em
+        // produto de área e multiplica pela cobertura ao atualizar o custo da caixa — antes ia o custo da caixa
+        // aqui e o produto ficava com o custo multiplicado duas vezes pela cobertura.
+        const finalUnitCost = custoParaOServidor(
+            unitCost ? parseFloat(unitCost) : undefined,
+            inputUnit as UnidadeDaEntrada,
+            selectedProductObj?.boxCoverage,
+        );
 
-        // Se informou em M2 mas o produto usa cobertura (CX), calcula o custo por caixa,
-        // mas NÃO arredonda a quantidade. O estoque aceitará a fração e o usuário deverá
+        // Se informou em M2 mas o produto usa cobertura (CX), converte a quantidade para caixas,
+        // mas NÃO arredonda. O estoque aceitará a fração e o usuário deverá
         // decidir como corrigir (ex: rejeitar nota, alterar cadastro).
         if (inputUnit === 'M2' && selectedProductObj?.boxCoverage) {
             // 4 casas evita caixa "quebrada" por erro de ponto flutuante (ex.: 52,00000000000001)
             finalQuantity = Math.round((finalQuantity / selectedProductObj.boxCoverage) * 10000) / 10000;
-            if (finalUnitCost) {
-                finalUnitCost = finalUnitCost * selectedProductObj.boxCoverage;
-            }
         }
 
         // Se tem um PO Global selecionado e não tem linha vinculada, força a busca na hora de adicionar!
@@ -160,19 +168,12 @@ export function ItemsGrid({ items, onAdd, onRemove, isLoading, readOnly, pending
         setFiscalData({});
     };
 
-    const handleResolve = (index: number, item: NFeItem) => {
+    const handleResolve = async (index: number, item: NFeItem) => {
         setResolvingIndex(index);
         setQuantity(item.quantity.toString());
+        // vUnCom é o valor de uma uCom: o custo fica na mesma unidade da quantidade
         setUnitCost(item.unitValue.toFixed(4));
-        
-        const unit = item.unit?.toUpperCase() || '';
-        if (['M2', 'M²'].includes(unit)) {
-            setInputUnit('M2');
-        } else if (['UN', 'PC', 'PÇ', 'PEÇA', 'PÇS', 'UNID'].includes(unit)) {
-            setInputUnit('UN');
-        } else {
-            setInputUnit('CX');
-        }
+        setInputUnit(unidadeDoXml(item.unit));
 
         if (item.lotNumber) setLotNumber(item.lotNumber);
         if (item.expirationDate) setExpirationDate(item.expirationDate);
@@ -182,10 +183,14 @@ export function ItemsGrid({ items, onAdd, onRemove, isLoading, readOnly, pending
         if (item.ncm) newFiscalData.ncm = item.ncm;
         if (item.cest) newFiscalData.cest = item.cest;
         if (item.cfop) newFiscalData.cfop = item.cfop;
+        if (item.origin != null) newFiscalData.origin = item.origin;
         setFiscalData(newFiscalData);
 
-        const match = products.find(p => p.name.toLowerCase() === item.name.toLowerCase() || p.name.toLowerCase().includes(item.name.toLowerCase()));
+        // Acha o produto pelo código de barras (EAN) ou pelo código do fornecedor; só então pelo nome.
+        // Antes só comparava o nome com os 50 produtos carregados na tela.
+        const match = await acharProdutoDoXml(item);
         if (match) {
+            setSelectedCache(match);
             setProductId(match.id);
         }
 
@@ -201,6 +206,31 @@ export function ItemsGrid({ items, onAdd, onRemove, isLoading, readOnly, pending
             }
         }
         setPurchaseOrderItemId(autoMatchedPoItemId);
+    };
+
+    const acharProdutoDoXml = async (item: NFeItem): Promise<Product | undefined> => {
+        const buscar = async (termo: string) => {
+            try {
+                const res = await api.get('/stock/products', { params: { isActive: true, limit: 20, search: termo } });
+                return (Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : []) as Product[];
+            } catch {
+                return [] as Product[];
+            }
+        };
+        const ean = (item.ean || '').replace(/\D/g, '');
+        if (ean.length >= 8) {
+            const lista = await buscar(ean);
+            const achado = lista.find((p) => [p.gtin, p.barcode].some((c) => (c || '').replace(/\D/g, '') === ean));
+            if (achado) return achado;
+        }
+        const codigo = (item.code || '').trim().toLowerCase();
+        if (codigo) {
+            const lista = await buscar(item.code.trim());
+            const achado = lista.find((p) => (p.supplierCode || '').trim().toLowerCase() === codigo || (p.sku || '').trim().toLowerCase() === codigo);
+            if (achado) return achado;
+        }
+        const nome = item.name.toLowerCase();
+        return products.find((p) => p.name.toLowerCase() === nome || p.name.toLowerCase().includes(nome));
     };
 
     const handleEditClick = (item: StockEntryItem) => {
@@ -508,7 +538,9 @@ export function ItemsGrid({ items, onAdd, onRemove, isLoading, readOnly, pending
                     <div className="space-y-1">
                         <label className="text-xs font-medium">
                             {selectedProduct?.boxCoverage && selectedProduct.boxCoverage > 0
-                                ? 'Custo Unit. (R$/m²)'
+                                ? inputUnit === 'M2'
+                                    ? 'Custo Unit. (R$/m²)'
+                                    : 'Custo Unit. (R$/caixa)'
                                 : 'Custo Unit. (R$)'}
                         </label>
                         <Input
@@ -520,7 +552,9 @@ export function ItemsGrid({ items, onAdd, onRemove, isLoading, readOnly, pending
                         />
                         {selectedProduct?.boxCoverage && selectedProduct.boxCoverage > 0 && unitCost && (
                             <p className="text-[10px] text-amber-600 font-medium pt-1">
-                                Custo da Cx: R$ {(parseFloat(unitCost) * selectedProduct.boxCoverage).toFixed(2)}
+                                {inputUnit === 'M2'
+                                    ? `Custo da Cx: R$ ${(parseFloat(unitCost) * selectedProduct.boxCoverage).toFixed(2)}`
+                                    : `= R$ ${(parseFloat(unitCost) / selectedProduct.boxCoverage).toFixed(2)}/m²`}
                             </p>
                         )}
                     </div>
@@ -648,7 +682,10 @@ export function ItemsGrid({ items, onAdd, onRemove, isLoading, readOnly, pending
                                             />
                                         ) : (
                                             item.unitCost ?
-                                                new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(item.unitCost)
+                                                <>
+                                                    {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(item.unitCost)}
+                                                    {item.product?.boxCoverage ? <span className="text-xs text-gray-500">/m²</span> : null}
+                                                </>
                                                 : '-'
                                         )}
                                     </TableCell>

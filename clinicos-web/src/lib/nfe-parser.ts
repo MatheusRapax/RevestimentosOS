@@ -61,6 +61,8 @@ export interface NFeItem {
     ncm?: string;
     cest?: string;
     cfop?: string;
+    /** Origem da mercadoria (0 a 8), do grupo ICMS do item. */
+    origin?: number;
 }
 
 export async function parseNFeXML(file: File): Promise<NFeData> {
@@ -215,7 +217,12 @@ export async function parseNFeXML(file: File): Promise<NFeData> {
                             if (dVal) expirationDate = dVal;
                         }
 
+                        // Origem da mercadoria fica dentro do ICMS (ICMS00, ICMS10, ICMSSN102...)
+                        const icms = det.getElementsByTagName("ICMS")[0];
+                        const orig = icms ? getTagValue(icms, "orig") : "";
+
                         items.push({
+                            origin: /^[0-8]$/.test(orig.trim()) ? Number(orig.trim()) : undefined,
                             code: getTagValue(prod, "cProd"),
                             name: getTagValue(prod, "xProd"),
                             quantity: parseFloat(getTagValue(prod, "qCom")),

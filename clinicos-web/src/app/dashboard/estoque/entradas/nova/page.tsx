@@ -282,7 +282,7 @@ export default function NewEntryPage() {
                                             htmlFor="updateMasterData"
                                             className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
                                         >
-                                            Atualizar dados fiscais (NCM, CEST, CFOP) dos produtos com os dados da Nota
+                                            Substituir NCM, CEST e origem já cadastrados pelos da Nota (campos vazios são sempre preenchidos)
                                         </label>
                                     </div>
                                 </div>
