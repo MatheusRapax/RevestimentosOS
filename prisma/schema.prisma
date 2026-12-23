@@ -784,6 +784,7 @@ model StockEntryItem {
   cfop String? // Código Fiscal de Operações e Prestações (e.g. 5102, 1102)
   cst  String? // Código de Situação Tributária
   cest String? // Código Especificador da Substituição Tributária
+  origin Int? // Origem da mercadoria (0 a 8), lida do ICMS da nota de compra
 
   // --- Item Values ---
   discountValueCents  Int? @default(0)

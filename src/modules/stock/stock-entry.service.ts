@@ -19,6 +19,11 @@ import {
 } from '@prisma/client';
 
 import { StockAllocationService } from './services/stock-allocation.service';
+import {
+  custoDaCaixaCents,
+  custoTotalDoItem,
+  fiscalParaOProduto,
+} from './custo-da-entrada';
 
 @Injectable()
 export class StockEntryService {
@@ -239,13 +244,22 @@ export class StockEntryService {
     if (entry.status !== EntryStatus.DRAFT)
       throw new BadRequestException('Entrada já confirmada ou cancelada');
 
+    // unitCost é por m² em produto de área: o total multiplica pela cobertura da caixa
+    const produto = await this.prisma.product.findFirst({
+      where: { id: dto.productId, clinicId },
+      select: { boxCoverage: true },
+    });
     const item = await this.prisma.stockEntryItem.create({
       data: {
         stockEntryId: entry.id,
         productId: dto.productId,
         quantity: dto.quantity,
         unitCost: dto.unitCost,
-        totalCost: dto.unitCost ? dto.quantity * dto.unitCost : null,
+        totalCost: custoTotalDoItem(
+          dto.quantity,
+          dto.unitCost,
+          produto?.boxCoverage,
+        ),
         lotNumber: dto.lotNumber,
         expirationDate: dto.expirationDate
           ? new Date(dto.expirationDate)
@@ -256,6 +270,8 @@ export class StockEntryService {
         ncm: dto.ncm,
         cfop: dto.cfop,
         cst: dto.cst,
+        cest: dto.cest,
+        origin: dto.origin,
         discountValueCents: dto.discountValueCents,
         freightValueCents: dto.freightValueCents,
         insuranceValueCents: dto.insuranceValueCents,
@@ -289,14 +305,18 @@ export class StockEntryService {
 
     const existingItem = await this.prisma.stockEntryItem.findUnique({
       where: { id: itemId, stockEntryId: entryId },
+      include: { product: { select: { boxCoverage: true } } },
     });
     if (!existingItem) throw new NotFoundException('Item não encontrado');
 
     const newQuantity = dto.quantity ?? existingItem.quantity;
     const newUnitCost =
       dto.unitCost !== undefined ? dto.unitCost : existingItem.unitCost;
-    const newTotalCost =
-      newUnitCost !== null ? newQuantity * newUnitCost : null;
+    const newTotalCost = custoTotalDoItem(
+      newQuantity,
+      newUnitCost,
+      existingItem.product?.boxCoverage,
+    );
 
     const item = await this.prisma.stockEntryItem.update({
       where: { id: itemId, stockEntryId: entryId },
@@ -316,6 +336,8 @@ export class StockEntryService {
         ...(dto.ncm !== undefined && { ncm: dto.ncm }),
         ...(dto.cfop !== undefined && { cfop: dto.cfop }),
         ...(dto.cst !== undefined && { cst: dto.cst }),
+        ...(dto.cest !== undefined && { cest: dto.cest }),
+        ...(dto.origin !== undefined && { origin: dto.origin }),
         ...(dto.discountValueCents !== undefined && {
           discountValueCents: dto.discountValueCents,
         }),
@@ -726,6 +748,9 @@ export class StockEntryService {
         cfop: true,
         cst: true,
         costCents: true,
+        ncm: true,
+        cest: true,
+        origin: true,
       },
     });
     const productMap = new Map(productsMaster.map((p) => [p.id, p]));
@@ -821,10 +846,7 @@ export class StockEntryService {
         if (item.unitCost) {
           // Custo da NF, normalizado para "custo da caixa" em centavos
           // (item.unitCost é por m² em produto de área; senão já é da caixa/unidade)
-          const entryCostCents =
-            coverage > 0
-              ? Math.round(item.unitCost * coverage * 100)
-              : Math.round(item.unitCost * 100);
+          const entryCostCents = custoDaCaixaCents(item.unitCost, coverage);
 
           const prevQty = onHandMap.get(item.productId) ?? 0;
           const prevCost = prod?.costCents ?? 0;
@@ -850,10 +872,17 @@ export class StockEntryService {
           updateData.costCents = finalCostCents;
         }
 
-        if (options?.updateMasterData) {
-          if (item.ncm) updateData.ncm = item.ncm;
-          if (item.cest) updateData.cest = item.cest;
+        // Dados fiscais da nota: preenche o que o produto não tem (NCM, CEST, origem); com "substituir"
+        // (updateMasterData), o da nota troca o que já estava. Antes só atualizava com a opção marcada.
+        const fiscal = fiscalParaOProduto(
+          { ncm: prod?.ncm, cest: prod?.cest, origin: prod?.origin },
+          { ncm: item.ncm, cest: item.cest, origin: item.origin },
+          !!options?.updateMasterData,
+        );
+        Object.assign(updateData, fiscal);
+        if (prod) Object.assign(prod, fiscal);
 
+        if (options?.updateMasterData) {
           // NUNCA usamos o CFOP/CST do fornecedor, usamos o padrão da loja de revenda
           if (!prod?.cfop && defaultCfop) {
             updateData.cfop = defaultCfop;

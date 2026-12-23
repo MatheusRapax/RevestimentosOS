@@ -3,6 +3,8 @@ import {
   IsNumber,
   IsOptional,
   IsDateString,
+  IsInt,
+  Max,
   Min,
 } from 'class-validator';
 
@@ -43,6 +45,17 @@ export class AddStockEntryItemDto {
   @IsString()
   @IsOptional()
   cst?: string;
+
+  // CEST e origem da mercadoria vindos da nota (antes o CEST era descartado pela validação)
+  @IsString()
+  @IsOptional()
+  cest?: string;
+
+  @IsInt()
+  @Min(0)
+  @Max(8)
+  @IsOptional()
+  origin?: number;
 
   // --- Fiscal Values ---
   @IsNumber()
