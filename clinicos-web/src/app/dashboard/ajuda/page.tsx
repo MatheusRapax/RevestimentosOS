@@ -1623,6 +1623,7 @@ const GROUPS: Group[] = [
                                 soma <b>Imposto Médio</b>, <b>Custo Fixo/Operação</b>, <b>Comissão Venda</b> e{' '}
                                 <b>Lucro Líquido</b> para sugerir um markup; <b>Aplicar Markup</b> só preenche o campo —
                                 lembre de salvar. Salvar reprecifica os produtos que dependem do markup global.
+                                O formulário de produto mostra o preço com esse mesmo markup, igual ao catálogo.
                             </>
                         ),
                     },

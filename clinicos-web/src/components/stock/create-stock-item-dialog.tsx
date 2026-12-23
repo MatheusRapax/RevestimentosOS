@@ -93,6 +93,11 @@ export default function CreateStockItemDialog({ open, onClose, onSuccess }: Prop
     const [formData, setFormData] = useState({ ...emptyForm });
     const [categories, setCategories] = useState<Category[]>([]);
     const [brands, setBrands] = useState<Brand[]>([]);
+    // Markup global da loja (o mesmo que o catálogo usa); antes a prévia usava 40% fixo
+    const [markupGlobal, setMarkupGlobal] = useState(40);
+    useEffect(() => {
+        api.get('/catalogue/markup-padrao').then((r) => setMarkupGlobal(Number(r.data?.globalMarkup) || 40)).catch(() => {});
+    }, []);
     const [error, setError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
 
@@ -152,7 +157,7 @@ export default function CreateStockItemDialog({ open, onClose, onSuccess }: Prop
             return;
         }
 
-        let markup = 40.0; // Global fallback
+        let markup = markupGlobal;
         if (formData.markup && !isNaN(parseFloat(formData.markup))) {
             markup = parseFloat(formData.markup);
         } else if (formData.brandId) {
@@ -182,7 +187,7 @@ export default function CreateStockItemDialog({ open, onClose, onSuccess }: Prop
         formData.brandId,
         formData.boxCoverage,
         categories,
-        brands,
+        brands, markupGlobal,
     ]);
 
     // --- Handlers de custo/preço com sincronização caixa <-> m² ---

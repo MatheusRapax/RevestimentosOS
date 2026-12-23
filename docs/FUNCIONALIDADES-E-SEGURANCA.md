@@ -68,7 +68,7 @@ Cada loja (tenant) tem seus dados isolados, seus usuários, seus papéis e os m�
 |---|---|---|
 | Visão geral do estoque, lotes e reservas | Saldo, alocação por lote e reserva por pedido | ✅ |
 | Produtos com custo médio móvel | Custo atualizado a cada entrada (`docs/CUSTO-MEDIO-ESTOQUE.md`) | ✅ |
-| Preço de venda por markup | Marca > categoria > global (`docs/PRECIFICACAO-MARKUP.md`) | ✅ |
+| Preço de venda por markup | Marca > categoria > global (`docs/PRECIFICACAO-MARKUP.md`). O formulário de produto usa o markup global da loja (antes mostrava 40% fixo e divergia do catálogo) | ✅ |
 | Movimentações e entrada por nota | Importa a nota do fornecedor, aponta divergência, lança itens. Acha o produto por EAN ou código do fornecedor; nota em M² vira caixas com o custo da caixa = custo do m² × m²/caixa (sem multiplicar duas vezes); NCM, CEST e origem da nota preenchem o que o produto não tem ("Substituir" troca os já cadastrados); nunca mexe no preço de venda | ✅ |
 | Entrada de estoque direto por produto | Entrada sem passar pela nota | ✅ |
 | Avarias / RMA | Ocorrência, tratativa com o fornecedor, resolução ou reembolso | ✅ |
