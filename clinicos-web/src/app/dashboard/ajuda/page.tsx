@@ -139,7 +139,8 @@ const GROUPS: Group[] = [
                     ],
                 },
                 steps: [
-                    <><b>Novo Arquiteto</b> → nome, CPF, contato.</>,
+                    <><b>Novo Arquiteto</b> → nome, CPF, contato e <b>Conta / PIX</b> (chave PIX ou banco/agência/conta, usada para pagar a comissão).</>,
+                    <>Clique no <b>nome</b> do arquiteto (ou em <b>Ver</b>) para ver todos os dados sem abrir a edição; o botão <b>Copiar</b> copia a Conta / PIX. De lá, <b>Editar</b> abre o formulário.</>,
                     <>Para uma taxa diferente da global, associe uma <b>regra de comissão específica</b> (ver <A href="#comissoes-regra">Regras de comissão</A>).</>,
                     <>O acompanhamento fica em <A href="#comissoes-rel">Financeiro › Comissões Arquitetos</A>.</>,
                 ],
