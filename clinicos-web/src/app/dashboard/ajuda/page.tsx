@@ -758,6 +758,23 @@ const GROUPS: Group[] = [
                         ),
                     },
                     {
+                        tone: 'warn',
+                        label: 'Custo da nota diferente do cadastro',
+                        body: (
+                            <>
+                                Ao confirmar, se o custo de um produto na nota difere <b>mais de 1%</b> do custo cadastrado,
+                                abre a janela <Mono>Custo da nota diferente do cadastro</Mono>. Para cada produto aparecem
+                                três opções, com o custo da <b>caixa</b> e do <b>m²</b> e o preço de venda que vai ficar:{' '}
+                                <b>Manter o do sistema</b>, <b>Usar o da nota</b> ou <b>Média ponderada</b> (pelas caixas em
+                                estoque e as que estão entrando). Com vários produtos, use <Mono>Manter todos</Mono>,{' '}
+                                <Mono>Nota em todos</Mono> ou <Mono>Média em todos</Mono>. Só <b>Gerente ou Administrador</b>{' '}
+                                escolhe; os demais pedem a liberação com <b>e-mail e senha do supervisor</b>. A escolha fica
+                                registrada na entrada e na auditoria, e o valor da nota continua valendo para o contas a
+                                pagar. Diferença de até 1% ou produto ainda sem custo: segue direto, pela média.
+                            </>
+                        ),
+                    },
+                    {
                         tone: 'info',
                         label: 'Importar o XML da nota do fornecedor',
                         body: (
@@ -768,8 +785,9 @@ const GROUPS: Group[] = [
                                 m² e <b>custo do m²</b>; o sistema converte para caixas e calcula o <b>custo da caixa</b>{' '}
                                 (custo do m² × m²/caixa) — ex.: 213,84 m² a R$ 39,90 de um porcelanato de 2,97 m²/cx = 72
                                 caixas a R$ 118,50. Se digitar a quantidade em <b>CX</b>, o custo é o <b>da caixa</b>. A
-                                entrada atualiza só o <b>custo médio</b> do produto, <b>nunca o preço de venda</b> (que vem
-                                do markup ou do preço manual). <b>NCM, CEST e origem</b> da nota preenchem o que o produto
+                                entrada atualiza o <b>custo</b> do produto, não grava preço de venda; mas, se o produto não
+                                tem preço gravado nem <b>Preço Manual</b>, o preço do catálogo é custo + markup e acompanha o
+                                novo custo. <b>NCM, CEST e origem</b> da nota preenchem o que o produto
                                 ainda não tem; para trocar os que já estão cadastrados, marque{' '}
                                 <Mono>Substituir NCM, CEST e origem…</Mono> antes de confirmar.
                             </>

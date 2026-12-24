@@ -69,7 +69,8 @@ Cada loja (tenant) tem seus dados isolados, seus usuários, seus papéis e os m�
 | Visão geral do estoque, lotes e reservas | Saldo, alocação por lote e reserva por pedido | ✅ |
 | Produtos com custo médio móvel | Custo atualizado a cada entrada (`docs/CUSTO-MEDIO-ESTOQUE.md`) | ✅ |
 | Preço de venda por markup | Marca > categoria > global (`docs/PRECIFICACAO-MARKUP.md`). O formulário de produto usa o markup global da loja (antes mostrava 40% fixo e divergia do catálogo) | ✅ |
-| Movimentações e entrada por nota | Importa a nota do fornecedor, aponta divergência, lança itens. Acha o produto por EAN ou código do fornecedor; nota em M² vira caixas com o custo da caixa = custo do m² × m²/caixa (sem multiplicar duas vezes); NCM, CEST e origem da nota preenchem o que o produto não tem ("Substituir" troca os já cadastrados); nunca mexe no preço de venda | ✅ |
+| Movimentações e entrada por nota | Importa a nota do fornecedor, aponta divergência, lança itens. Acha o produto por EAN ou código do fornecedor; nota em M² vira caixas com o custo da caixa = custo do m² × m²/caixa (sem multiplicar duas vezes); NCM, CEST e origem da nota preenchem o que o produto não tem ("Substituir" troca os já cadastrados); não grava preço de venda | ✅ |
+| Escolha do custo na entrada (nota × cadastro) | Custo da nota mais de 1% diferente do cadastrado: o gestor escolhe manter o do sistema, usar o da nota ou a média ponderada, vendo custo da caixa e do m² e o preço de venda resultante. Só Gerente/Administrador, ou liberação com e-mail e senha do supervisor; escolha gravada no item da entrada (`costDecision`, `previousCostCents`), nas observações e na auditoria | ✅ |
 | Entrada de estoque direto por produto | Entrada sem passar pela nota | ✅ |
 | Avarias / RMA | Ocorrência, tratativa com o fornecedor, resolução ou reembolso | ✅ |
 | Expedição / Entregas | Romaneio, status automático de entrega | ✅ |
