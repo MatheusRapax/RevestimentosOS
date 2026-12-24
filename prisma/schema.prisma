@@ -1224,6 +1224,7 @@ model Architect {
   birthDate        DateTime?
   commissionRuleId String? // Substitui a taxa fixa para suportar regras escalonadas
   notes            String?
+  paymentInfo      String? // Conta bancária e/ou chave PIX para pagar a comissão
   isActive         Boolean   @default(true)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt

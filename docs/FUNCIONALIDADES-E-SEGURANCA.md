@@ -29,7 +29,7 @@ Cada loja (tenant) tem seus dados isolados, seus usuários, seus papéis e os m�
 | Clientes | Cadastro com CPF/CNPJ, endereço (rua, número, complemento, bairro) e código IBGE; base da tributação; o mesmo formulário serve a página de Clientes, a revisão fiscal e o orçamento | ✅ |
 | Orçamento só vira pedido com cliente completo | Aprovar e converter exigem CPF/CNPJ, CEP, rua, número (ou S/N), bairro, cidade e UF (o servidor recusa com `CLIENTE_INCOMPLETO`); a tela oferece completar o cadastro ou associar a um cliente já cadastrado (`PATCH /quotes/:id/cliente`, permissão de editar orçamento, só cliente ativo da mesma loja, registrado no histórico) e repete a ação sozinha | 🟡 |
 | Corrigir cliente na revisão fiscal | "Editar Cliente" abre o cadastro do cliente do pedido por cima da revisão, com os campos dos erros em vermelho e foco no primeiro; ao salvar, refaz a validação da nota; sem permissão de editar cliente o botão fica desabilitado com o aviso | 🟡 |
-| Arquitetos | Cadastro de parceiros (base da comissão) | ✅ |
+| Arquitetos | Cadastro de parceiros (base da comissão), com Conta / PIX para pagar a comissão e tela "Ver" (somente leitura, botão Copiar) além do Editar | ✅ |
 | Orçamentos | Itens por m² convertidos em caixas, atualizar preços, ambientes de venda, templates | ✅ |
 | PDF com nome do orçamento | Baixar PDF salva de verdade (no celular também) com o nome editável, que vem "Orçamento Nº - Cliente"; Compartilhar no celular; impressão, recibo e romaneio sugerem o mesmo padrão ao salvar como PDF | 🟡 |
 | Orçamento — duplicar item | Copia um item da linha com um clique | ✅ |
