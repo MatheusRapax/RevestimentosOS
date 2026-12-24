@@ -784,6 +784,9 @@ model StockEntryItem {
   cfop String? // Código Fiscal de Operações e Prestações (e.g. 5102, 1102)
   cst  String? // Código de Situação Tributária
   cest String? // Código Especificador da Substituição Tributária
+  origin Int? // Origem da mercadoria (0 a 8), lida do ICMS da nota de compra
+  costDecision      String? // Escolha do gestor quando o custo da nota diverge do cadastro: SISTEMA | NOTA | MEDIA
+  previousCostCents Int? // Custo da caixa do produto antes desta entrada (quando houve a escolha)
 
   // --- Item Values ---
   discountValueCents  Int? @default(0)
@@ -1221,6 +1224,7 @@ model Architect {
   birthDate        DateTime?
   commissionRuleId String? // Substitui a taxa fixa para suportar regras escalonadas
   notes            String?
+  paymentInfo      String? // Conta bancária e/ou chave PIX para pagar a comissão
   isActive         Boolean   @default(true)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt

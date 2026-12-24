@@ -139,7 +139,8 @@ const GROUPS: Group[] = [
                     ],
                 },
                 steps: [
-                    <><b>Novo Arquiteto</b> → nome, CPF, contato.</>,
+                    <><b>Novo Arquiteto</b> → nome, CPF, contato e <b>Conta / PIX</b> (chave PIX ou banco/agência/conta, usada para pagar a comissão).</>,
+                    <>Clique no <b>nome</b> do arquiteto (ou em <b>Ver</b>) para ver todos os dados sem abrir a edição; o botão <b>Copiar</b> copia a Conta / PIX. De lá, <b>Editar</b> abre o formulário.</>,
                     <>Para uma taxa diferente da global, associe uma <b>regra de comissão específica</b> (ver <A href="#comissoes-regra">Regras de comissão</A>).</>,
                     <>O acompanhamento fica em <A href="#comissoes-rel">Financeiro › Comissões Arquitetos</A>.</>,
                 ],
@@ -754,6 +755,42 @@ const GROUPS: Group[] = [
                                 <b>CX</b> (caixas inteiras) — <b>M²</b> só fica disponível se o produto tem m²/caixa
                                 cadastrado. Produto novo? Use <Mono>+ Cadastrar produto</Mono> na própria linha: ele entra
                                 direto no catálogo e já vem selecionado.
+                            </>
+                        ),
+                    },
+                    {
+                        tone: 'warn',
+                        label: 'Custo da nota diferente do cadastro',
+                        body: (
+                            <>
+                                Ao confirmar, se o custo de um produto na nota difere <b>mais de 1%</b> do custo cadastrado,
+                                abre a janela <Mono>Custo da nota diferente do cadastro</Mono>. Para cada produto aparecem
+                                três opções, com o custo da <b>caixa</b> e do <b>m²</b> e o preço de venda que vai ficar:{' '}
+                                <b>Manter o do sistema</b>, <b>Usar o da nota</b> ou <b>Média ponderada</b> (pelas caixas em
+                                estoque e as que estão entrando). Com vários produtos, use <Mono>Manter todos</Mono>,{' '}
+                                <Mono>Nota em todos</Mono> ou <Mono>Média em todos</Mono>. Só <b>Gerente ou Administrador</b>{' '}
+                                escolhe; os demais pedem a liberação com <b>e-mail e senha do supervisor</b>. A escolha fica
+                                registrada na entrada e na auditoria, e o valor da nota continua valendo para o contas a
+                                pagar. Diferença de até 1% ou produto ainda sem custo: segue direto, pela média.
+                            </>
+                        ),
+                    },
+                    {
+                        tone: 'info',
+                        label: 'Importar o XML da nota do fornecedor',
+                        body: (
+                            <>
+                                Em <Mono>Importar XML</Mono>, cada item da nota vira uma pendência. Ao resolver, o sistema
+                                procura o produto pelo <b>código de barras (EAN)</b>, depois pelo <b>código do fornecedor</b>{' '}
+                                e só então pelo nome. A quantidade e o custo vêm <b>na unidade da nota</b>: nota em M² traz
+                                m² e <b>custo do m²</b>; o sistema converte para caixas e calcula o <b>custo da caixa</b>{' '}
+                                (custo do m² × m²/caixa) — ex.: 213,84 m² a R$ 39,90 de um porcelanato de 2,97 m²/cx = 72
+                                caixas a R$ 118,50. Se digitar a quantidade em <b>CX</b>, o custo é o <b>da caixa</b>. A
+                                entrada atualiza o <b>custo</b> do produto, não grava preço de venda; mas, se o produto não
+                                tem preço gravado nem <b>Preço Manual</b>, o preço do catálogo é custo + markup e acompanha o
+                                novo custo. <b>NCM, CEST e origem</b> da nota preenchem o que o produto
+                                ainda não tem; para trocar os que já estão cadastrados, marque{' '}
+                                <Mono>Substituir NCM, CEST e origem…</Mono> antes de confirmar.
                             </>
                         ),
                     },
@@ -1605,6 +1642,7 @@ const GROUPS: Group[] = [
                                 soma <b>Imposto Médio</b>, <b>Custo Fixo/Operação</b>, <b>Comissão Venda</b> e{' '}
                                 <b>Lucro Líquido</b> para sugerir um markup; <b>Aplicar Markup</b> só preenche o campo —
                                 lembre de salvar. Salvar reprecifica os produtos que dependem do markup global.
+                                O formulário de produto mostra o preço com esse mesmo markup, igual ao catálogo.
                             </>
                         ),
                     },

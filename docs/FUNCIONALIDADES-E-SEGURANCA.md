@@ -29,7 +29,7 @@ Cada loja (tenant) tem seus dados isolados, seus usuários, seus papéis e os m�
 | Clientes | Cadastro com CPF/CNPJ, endereço (rua, número, complemento, bairro) e código IBGE; base da tributação; o mesmo formulário serve a página de Clientes, a revisão fiscal e o orçamento | ✅ |
 | Orçamento só vira pedido com cliente completo | Aprovar e converter exigem CPF/CNPJ, CEP, rua, número (ou S/N), bairro, cidade e UF (o servidor recusa com `CLIENTE_INCOMPLETO`); a tela oferece completar o cadastro ou associar a um cliente já cadastrado (`PATCH /quotes/:id/cliente`, permissão de editar orçamento, só cliente ativo da mesma loja, registrado no histórico) e repete a ação sozinha | 🟡 |
 | Corrigir cliente na revisão fiscal | "Editar Cliente" abre o cadastro do cliente do pedido por cima da revisão, com os campos dos erros em vermelho e foco no primeiro; ao salvar, refaz a validação da nota; sem permissão de editar cliente o botão fica desabilitado com o aviso | 🟡 |
-| Arquitetos | Cadastro de parceiros (base da comissão) | ✅ |
+| Arquitetos | Cadastro de parceiros (base da comissão), com Conta / PIX para pagar a comissão e tela "Ver" (somente leitura, botão Copiar) além do Editar | ✅ |
 | Orçamentos | Itens por m² convertidos em caixas, atualizar preços, ambientes de venda, templates | ✅ |
 | PDF com nome do orçamento | Baixar PDF salva de verdade (no celular também) com o nome editável, que vem "Orçamento Nº - Cliente"; Compartilhar no celular; impressão, recibo e romaneio sugerem o mesmo padrão ao salvar como PDF | 🟡 |
 | Orçamento — duplicar item | Copia um item da linha com um clique | ✅ |
@@ -68,8 +68,9 @@ Cada loja (tenant) tem seus dados isolados, seus usuários, seus papéis e os m�
 |---|---|---|
 | Visão geral do estoque, lotes e reservas | Saldo, alocação por lote e reserva por pedido | ✅ |
 | Produtos com custo médio móvel | Custo atualizado a cada entrada (`docs/CUSTO-MEDIO-ESTOQUE.md`) | ✅ |
-| Preço de venda por markup | Marca > categoria > global (`docs/PRECIFICACAO-MARKUP.md`) | ✅ |
-| Movimentações e entrada por nota | Importa a nota do fornecedor, aponta divergência, lança itens | ✅ |
+| Preço de venda por markup | Marca > categoria > global (`docs/PRECIFICACAO-MARKUP.md`). O formulário de produto usa o markup global da loja (antes mostrava 40% fixo e divergia do catálogo) | ✅ |
+| Movimentações e entrada por nota | Importa a nota do fornecedor, aponta divergência, lança itens. Acha o produto por EAN ou código do fornecedor; nota em M² vira caixas com o custo da caixa = custo do m² × m²/caixa (sem multiplicar duas vezes); NCM, CEST e origem da nota preenchem o que o produto não tem ("Substituir" troca os já cadastrados); não grava preço de venda | ✅ |
+| Escolha do custo na entrada (nota × cadastro) | Custo da nota mais de 1% diferente do cadastrado: o gestor escolhe manter o do sistema, usar o da nota ou a média ponderada, vendo custo da caixa e do m² e o preço de venda resultante. Só Gerente/Administrador, ou liberação com e-mail e senha do supervisor; escolha gravada no item da entrada (`costDecision`, `previousCostCents`), nas observações e na auditoria | ✅ |
 | Entrada de estoque direto por produto | Entrada sem passar pela nota | ✅ |
 | Avarias / RMA | Ocorrência, tratativa com o fornecedor, resolução ou reembolso | ✅ |
 | Expedição / Entregas | Romaneio, status automático de entrega | ✅ |

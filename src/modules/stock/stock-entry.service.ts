@@ -19,6 +19,23 @@ import {
 } from '@prisma/client';
 
 import { StockAllocationService } from './services/stock-allocation.service';
+import {
+  AnaliseDeCusto,
+  DECISOES_DE_CUSTO,
+  DecisaoDeCusto,
+  analisarCustosDaEntrada,
+  custoFinalCents,
+  custoTotalDoItem,
+  fiscalParaOProduto,
+} from './custo-da-entrada';
+
+const ROTULO_DECISAO: Record<DecisaoDeCusto, string> = {
+  SISTEMA: 'manteve o custo do sistema',
+  NOTA: 'usou o custo da nota',
+  MEDIA: 'usou a média ponderada',
+};
+const reais = (cents: number) =>
+  `R$ ${(cents / 100).toFixed(2).replace('.', ',')}`;
 
 @Injectable()
 export class StockEntryService {
@@ -239,13 +256,22 @@ export class StockEntryService {
     if (entry.status !== EntryStatus.DRAFT)
       throw new BadRequestException('Entrada já confirmada ou cancelada');
 
+    // unitCost é por m² em produto de área: o total multiplica pela cobertura da caixa
+    const produto = await this.prisma.product.findFirst({
+      where: { id: dto.productId, clinicId },
+      select: { boxCoverage: true },
+    });
     const item = await this.prisma.stockEntryItem.create({
       data: {
         stockEntryId: entry.id,
         productId: dto.productId,
         quantity: dto.quantity,
         unitCost: dto.unitCost,
-        totalCost: dto.unitCost ? dto.quantity * dto.unitCost : null,
+        totalCost: custoTotalDoItem(
+          dto.quantity,
+          dto.unitCost,
+          produto?.boxCoverage,
+        ),
         lotNumber: dto.lotNumber,
         expirationDate: dto.expirationDate
           ? new Date(dto.expirationDate)
@@ -256,6 +282,8 @@ export class StockEntryService {
         ncm: dto.ncm,
         cfop: dto.cfop,
         cst: dto.cst,
+        cest: dto.cest,
+        origin: dto.origin,
         discountValueCents: dto.discountValueCents,
         freightValueCents: dto.freightValueCents,
         insuranceValueCents: dto.insuranceValueCents,
@@ -289,14 +317,18 @@ export class StockEntryService {
 
     const existingItem = await this.prisma.stockEntryItem.findUnique({
       where: { id: itemId, stockEntryId: entryId },
+      include: { product: { select: { boxCoverage: true } } },
     });
     if (!existingItem) throw new NotFoundException('Item não encontrado');
 
     const newQuantity = dto.quantity ?? existingItem.quantity;
     const newUnitCost =
       dto.unitCost !== undefined ? dto.unitCost : existingItem.unitCost;
-    const newTotalCost =
-      newUnitCost !== null ? newQuantity * newUnitCost : null;
+    const newTotalCost = custoTotalDoItem(
+      newQuantity,
+      newUnitCost,
+      existingItem.product?.boxCoverage,
+    );
 
     const item = await this.prisma.stockEntryItem.update({
       where: { id: itemId, stockEntryId: entryId },
@@ -316,6 +348,8 @@ export class StockEntryService {
         ...(dto.ncm !== undefined && { ncm: dto.ncm }),
         ...(dto.cfop !== undefined && { cfop: dto.cfop }),
         ...(dto.cst !== undefined && { cst: dto.cst }),
+        ...(dto.cest !== undefined && { cest: dto.cest }),
+        ...(dto.origin !== undefined && { origin: dto.origin }),
         ...(dto.discountValueCents !== undefined && {
           discountValueCents: dto.discountValueCents,
         }),
@@ -476,6 +510,70 @@ export class StockEntryService {
     });
   }
 
+  /**
+   * Aprovação de gestor: o próprio usuário se for Gerente/Administrador, ou um supervisor
+   * (e-mail e senha) com esse nível. Usada na divergência pedido x nota e na escolha de custo.
+   */
+  private async autorizarGestor(
+    clinicId: string,
+    userId: string,
+    options: { supervisorEmail?: string; supervisorPassword?: string } = {},
+    mensagemNegada: string,
+  ): Promise<{ authorizedUserId: string; authorizedBySupervisor: boolean }> {
+    const currentUser = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        clinicUsers: { where: { clinicId }, include: { role: true } },
+      },
+    });
+    const currentUserRole = currentUser?.clinicUsers[0]?.role?.key;
+    if (
+      currentUser?.isSuperAdmin ||
+      currentUserRole === 'ADMIN' ||
+      currentUserRole === 'MANAGER'
+    ) {
+      return { authorizedUserId: userId, authorizedBySupervisor: false };
+    }
+
+    if (options.supervisorEmail && options.supervisorPassword) {
+      const supervisor = await this.prisma.user.findUnique({
+        where: { email: options.supervisorEmail },
+        include: {
+          clinicUsers: { where: { clinicId }, include: { role: true } },
+        },
+      });
+
+      if (!supervisor || !supervisor.isActive) {
+        throw new UnauthorizedException(
+          'Supervisor não encontrado ou inativo.',
+        );
+      }
+
+      const isPasswordValid = await bcrypt.compare(
+        options.supervisorPassword,
+        supervisor.password,
+      );
+      if (!isPasswordValid) {
+        throw new UnauthorizedException('Senha do supervisor incorreta.');
+      }
+
+      const supervisorRole = supervisor.clinicUsers[0]?.role?.key;
+      if (
+        !supervisor.isSuperAdmin &&
+        supervisorRole !== 'ADMIN' &&
+        supervisorRole !== 'MANAGER'
+      ) {
+        throw new ForbiddenException(
+          'O usuário informado não possui nível de Gerente ou Administrador.',
+        );
+      }
+
+      return { authorizedUserId: supervisor.id, authorizedBySupervisor: true };
+    }
+
+    throw new ForbiddenException(mensagemNegada);
+  }
+
   // === CRITICAL: CONFIRM ENTRY TRANSACTION ===
   async confirmEntry(
     clinicId: string,
@@ -487,6 +585,8 @@ export class StockEntryService {
       justification?: string;
       supervisorEmail?: string;
       supervisorPassword?: string;
+      /** productId → SISTEMA | NOTA | MEDIA, para os produtos com custo da nota diferente do cadastro. */
+      costDecisions?: Record<string, string>;
     },
   ) {
     const entry = await this.prisma.stockEntry.findUnique({
@@ -607,108 +707,9 @@ export class StockEntryService {
       }
     }
 
-    if (divergences.length > 0 || quantityDivergences.length > 0) {
-      if (!options?.forceConfirm) {
-        throw new BadRequestException({
-          message:
-            'Divergência detectada entre o pedido de compra e a nota fiscal.',
-          divergences: [...divergences, ...quantityDivergences],
-          code: 'PO_DIVERGENCE',
-        });
-      }
+    const temDivergenciaDoPedido =
+      divergences.length > 0 || quantityDivergences.length > 0;
 
-      if (!options?.justification) {
-        throw new BadRequestException(
-          'Justificativa é obrigatória para aprovar divergência de preços.',
-        );
-      }
-
-      let authorizedUserId = userId;
-      let authorizedBySupervisor = false;
-
-      // Check current user role
-      const currentUser = await this.prisma.user.findUnique({
-        where: { id: userId },
-        include: {
-          clinicUsers: { where: { clinicId }, include: { role: true } },
-        },
-      });
-      const currentUserRole = currentUser?.clinicUsers[0]?.role?.key;
-      let isAuthorized =
-        currentUser?.isSuperAdmin ||
-        currentUserRole === 'ADMIN' ||
-        currentUserRole === 'MANAGER';
-
-      // Check supervisor override
-      if (
-        !isAuthorized &&
-        options?.supervisorEmail &&
-        options?.supervisorPassword
-      ) {
-        const supervisor = await this.prisma.user.findUnique({
-          where: { email: options.supervisorEmail },
-          include: {
-            clinicUsers: { where: { clinicId }, include: { role: true } },
-          },
-        });
-
-        if (!supervisor || !supervisor.isActive) {
-          throw new UnauthorizedException(
-            'Supervisor não encontrado ou inativo.',
-          );
-        }
-
-        const isPasswordValid = await bcrypt.compare(
-          options.supervisorPassword,
-          supervisor.password,
-        );
-        if (!isPasswordValid) {
-          throw new UnauthorizedException('Senha do supervisor incorreta.');
-        }
-
-        const supervisorRole = supervisor.clinicUsers[0]?.role?.key;
-        if (
-          !supervisor.isSuperAdmin &&
-          supervisorRole !== 'ADMIN' &&
-          supervisorRole !== 'MANAGER'
-        ) {
-          throw new ForbiddenException(
-            'O usuário informado não possui nível de Gerente ou Administrador.',
-          );
-        }
-
-        isAuthorized = true;
-        authorizedUserId = supervisor.id;
-        authorizedBySupervisor = true;
-      }
-
-      if (!isAuthorized) {
-        throw new ForbiddenException(
-          'Apenas Gerentes ou Administradores podem aprovar divergências de preço ou quantidade.',
-        );
-      }
-
-      // Append justification to notes
-      entry.notes =
-        `${entry.notes || ''}\n[Aprovação de Divergência]: ${options.justification}${authorizedBySupervisor ? ` (Autorizado por Supervisor: ${options.supervisorEmail})` : ''}`.trim();
-
-      // Create Audit Log
-      await this.prisma.auditLog.create({
-        data: {
-          clinicId,
-          userId: authorizedUserId,
-          action: 'UPDATE',
-          entity: 'StockEntry',
-          entityId: entry.id,
-          message: 'Aprovação de Divergência de Pedido de Compra',
-          details: {
-            justification: options.justification,
-            divergences: [...divergences, ...quantityDivergences],
-            authorizedBySupervisor,
-          },
-        },
-      });
-    }
     // Buscar CFOP/CST padrão da loja para usar ao atualizar master data
     const fiscalConfig = await this.prisma.clinicFiscalConfig.findUnique({
       where: { clinicId },
@@ -722,10 +723,19 @@ export class StockEntryService {
       where: { id: { in: productIds } },
       select: {
         id: true,
+        name: true,
         boxCoverage: true,
         cfop: true,
         cst: true,
         costCents: true,
+        priceCents: true,
+        manualPrice: true,
+        markup: true,
+        ncm: true,
+        cest: true,
+        origin: true,
+        brand: { select: { defaultMarkup: true } },
+        category: { select: { defaultMarkup: true } },
       },
     });
     const productMap = new Map(productsMaster.map((p) => [p.id, p]));
@@ -740,6 +750,142 @@ export class StockEntryService {
       onHandGrouped.map((g) => [g.productId, g._sum.quantity ?? 0]),
     );
 
+    // Custo da nota x custo cadastrado: acima da tolerância, um gestor escolhe
+    // (manter o do sistema, usar o da nota ou a média ponderada).
+    const clinicPricing = await this.prisma.clinic.findUnique({
+      where: { id: clinicId },
+      select: { globalMarkup: true },
+    });
+    const analisesDeCusto = analisarCustosDaEntrada(
+      entry.items.map((i) => ({
+        productId: i.productId,
+        quantity: i.quantity,
+        unitCost: i.unitCost,
+      })),
+      new Map(
+        productsMaster.map((p) => [
+          p.id,
+          {
+            id: p.id,
+            name: p.name,
+            boxCoverage: p.boxCoverage,
+            costCents: p.costCents,
+            priceCents: p.priceCents,
+            manualPrice: p.manualPrice,
+            markup: p.markup,
+            brandMarkup: p.brand?.defaultMarkup ?? null,
+            categoryMarkup: p.category?.defaultMarkup ?? null,
+          },
+        ]),
+      ),
+      onHandMap,
+      clinicPricing?.globalMarkup || 40,
+    );
+    const analisePorProduto = new Map<string, AnaliseDeCusto>(
+      analisesDeCusto.map((a) => [a.productId, a]),
+    );
+    const divergenciasDeCusto = analisesDeCusto.filter((a) => a.divergente);
+    const decisoesDeCusto = new Map<string, DecisaoDeCusto>();
+    for (const a of divergenciasDeCusto) {
+      const d = options?.costDecisions?.[a.productId];
+      if (d && (DECISOES_DE_CUSTO as string[]).includes(d)) {
+        decisoesDeCusto.set(a.productId, d as DecisaoDeCusto);
+      }
+    }
+    const faltaDecidirCusto = divergenciasDeCusto.some(
+      (a) => !decisoesDeCusto.has(a.productId),
+    );
+
+    if (
+      (temDivergenciaDoPedido && !options?.forceConfirm) ||
+      faltaDecidirCusto
+    ) {
+      throw new BadRequestException({
+        message: temDivergenciaDoPedido
+          ? 'Divergência detectada entre o pedido de compra e a nota fiscal.'
+          : 'O custo da nota é diferente do custo cadastrado. Um gestor precisa escolher qual custo usar.',
+        divergences: [...divergences, ...quantityDivergences],
+        costDivergences: divergenciasDeCusto,
+        code: temDivergenciaDoPedido ? 'PO_DIVERGENCE' : 'COST_DIVERGENCE',
+      });
+    }
+
+    if (temDivergenciaDoPedido && !options?.justification) {
+      throw new BadRequestException(
+        'Justificativa é obrigatória para aprovar divergência de preços.',
+      );
+    }
+
+    if (temDivergenciaDoPedido || divergenciasDeCusto.length > 0) {
+      const { authorizedUserId, authorizedBySupervisor } =
+        await this.autorizarGestor(
+          clinicId,
+          userId,
+          options,
+          temDivergenciaDoPedido
+            ? 'Apenas Gerentes ou Administradores podem aprovar divergências de preço ou quantidade.'
+            : 'Apenas Gerentes ou Administradores podem escolher o custo quando a nota diverge do cadastro.',
+        );
+      const porSupervisor = authorizedBySupervisor
+        ? ` (Autorizado por Supervisor: ${options?.supervisorEmail})`
+        : '';
+
+      if (temDivergenciaDoPedido) {
+        // Append justification to notes
+        entry.notes =
+          `${entry.notes || ''}\n[Aprovação de Divergência]: ${options?.justification}${porSupervisor}`.trim();
+
+        await this.prisma.auditLog.create({
+          data: {
+            clinicId,
+            userId: authorizedUserId,
+            action: 'UPDATE',
+            entity: 'StockEntry',
+            entityId: entry.id,
+            message: 'Aprovação de Divergência de Pedido de Compra',
+            details: {
+              justification: options?.justification,
+              divergences: [...divergences, ...quantityDivergences],
+              authorizedBySupervisor,
+            },
+          },
+        });
+      }
+
+      if (divergenciasDeCusto.length > 0) {
+        const escolhas = divergenciasDeCusto.map((a) => {
+          const decisao = decisoesDeCusto.get(a.productId)!;
+          return {
+            productId: a.productId,
+            nome: a.nome,
+            decisao,
+            custoAtualCents: a.custoAtualCents,
+            custoNotaCents: a.custoNotaCents,
+            custoMediaCents: a.custoMediaCents,
+            custoFinalCents: custoFinalCents(a, decisao),
+          };
+        });
+        const linhas = escolhas.map(
+          (e) =>
+            `${e.nome}: ${ROTULO_DECISAO[e.decisao]} (sistema ${reais(e.custoAtualCents)}/cx, nota ${reais(e.custoNotaCents)}/cx, ficou ${reais(e.custoFinalCents)}/cx)`,
+        );
+        entry.notes =
+          `${entry.notes || ''}\n[Custo da Nota]: ${linhas.join('; ')}${porSupervisor}`.trim();
+
+        await this.prisma.auditLog.create({
+          data: {
+            clinicId,
+            userId: authorizedUserId,
+            action: 'UPDATE',
+            entity: 'StockEntry',
+            entityId: entry.id,
+            message: 'Escolha de custo na entrada (nota x cadastro)',
+            details: { escolhas, authorizedBySupervisor },
+          },
+        });
+      }
+    }
+
     // Start Transaction
     const result = await this.prisma.$transaction(async (tx) => {
       // 1. Mark Entry as CONFIRMED
@@ -750,8 +896,7 @@ export class StockEntryService {
           confirmedAt: new Date(),
           confirmedBy: userId,
           notes: entry.notes,
-          hasPriceDivergence:
-            divergences.length > 0 || quantityDivergences.length > 0,
+          hasPriceDivergence: temDivergenciaDoPedido,
         },
       });
 
@@ -813,36 +958,24 @@ export class StockEntryService {
           },
         });
 
-        // 2c. Update Product Cost (Custo Médio Ponderado Móvel) and Fiscal Data
+        // 2c. Update Product Cost and Fiscal Data
+        // Custo da caixa conforme a análise feita antes da transação: média ponderada (padrão)
+        // ou, quando a nota diverge do cadastro, a escolha do gestor (sistema / nota / média).
         const prod = productMap.get(item.productId);
-        const coverage = prod?.boxCoverage ?? 0;
+        const analise = analisePorProduto.get(item.productId);
+        const decisao = decisoesDeCusto.get(item.productId);
+        const finalCostCents = analise
+          ? custoFinalCents(analise, decisao)
+          : undefined;
 
-        let finalCostCents: number | undefined;
-        if (item.unitCost) {
-          // Custo da NF, normalizado para "custo da caixa" em centavos
-          // (item.unitCost é por m² em produto de área; senão já é da caixa/unidade)
-          const entryCostCents =
-            coverage > 0
-              ? Math.round(item.unitCost * coverage * 100)
-              : Math.round(item.unitCost * 100);
-
-          const prevQty = onHandMap.get(item.productId) ?? 0;
-          const prevCost = prod?.costCents ?? 0;
-
-          if (prevQty > 0 && prevCost > 0) {
-            // média ponderada entre o saldo em mãos e a quantidade que está entrando
-            finalCostCents = Math.round(
-              (prevQty * prevCost + item.quantity * entryCostCents) /
-                (prevQty + item.quantity),
-            );
-          } else {
-            // sem saldo (ou sem custo anterior): a entrada define o custo
-            finalCostCents = entryCostCents;
-          }
-
-          // reflete o novo saldo/custo para eventuais itens seguintes do mesmo produto
-          onHandMap.set(item.productId, prevQty + item.quantity);
-          if (prod) prod.costCents = finalCostCents;
+        if (analise && decisao) {
+          await tx.stockEntryItem.update({
+            where: { id: item.id },
+            data: {
+              costDecision: decisao,
+              previousCostCents: analise.custoAtualCents,
+            },
+          });
         }
 
         const updateData: Prisma.ProductUpdateInput = { updatedAt: new Date() };
@@ -850,10 +983,17 @@ export class StockEntryService {
           updateData.costCents = finalCostCents;
         }
 
-        if (options?.updateMasterData) {
-          if (item.ncm) updateData.ncm = item.ncm;
-          if (item.cest) updateData.cest = item.cest;
+        // Dados fiscais da nota: preenche o que o produto não tem (NCM, CEST, origem); com "substituir"
+        // (updateMasterData), o da nota troca o que já estava. Antes só atualizava com a opção marcada.
+        const fiscal = fiscalParaOProduto(
+          { ncm: prod?.ncm, cest: prod?.cest, origin: prod?.origin },
+          { ncm: item.ncm, cest: item.cest, origin: item.origin },
+          !!options?.updateMasterData,
+        );
+        Object.assign(updateData, fiscal);
+        if (prod) Object.assign(prod, fiscal);
 
+        if (options?.updateMasterData) {
           // NUNCA usamos o CFOP/CST do fornecedor, usamos o padrão da loja de revenda
           if (!prod?.cfop && defaultCfop) {
             updateData.cfop = defaultCfop;

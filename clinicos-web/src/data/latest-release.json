@@ -1,4 +1,4 @@
 {
-  "version": "1.25.0",
-  "content": "### Features\n\n* **fiscal:** Editar Cliente abre o cadastro na própria revisão da nota\n* **orcamentos:** aprovar e converter exigem cliente completo; trocar o cliente do orçamento\n* **web:** atalho Financeiro > Taxas da Maquininha no menu\n* **web:** orçamento pede para completar ou associar o cliente antes de aprovar/converter"
+  "version": "1.26.0",
+  "content": "### Features\n\n* **arquitetos:** campo Conta / PIX no cadastro do arquiteto\n* **estoque:** gestor escolhe o custo quando a nota diverge do cadastro\n* **web:** Conta / PIX e tela Ver dados do arquiteto\n* **web:** janela de aprovação da entrada com a escolha do custo\n\n### Bug Fixes\n\n* **estoque:** custo do m² na entrada e dados fiscais da nota no produto\n* **produtos:** prévia do preço usa o markup global da loja, igual ao catálogo\n* **web:** nota em M² não multiplica mais o custo da caixa duas vezes"
 }

@@ -136,6 +136,7 @@ export interface AddItemData {
     cest?: string;
     cfop?: string;
     cst?: string;
+    origin?: number;
     valueICMS?: number;
     rateICMS?: number;
     valueIPI?: number;
@@ -244,7 +245,7 @@ export function useStockEntries() {
         }
     };
 
-    const confirmEntry = async (entryId: string, options?: { updateMasterData?: boolean; forceConfirm?: boolean; justification?: string; supervisorEmail?: string; supervisorPassword?: string }) => {
+    const confirmEntry = async (entryId: string, options?: { updateMasterData?: boolean; forceConfirm?: boolean; justification?: string; supervisorEmail?: string; supervisorPassword?: string; costDecisions?: Record<string, string> }) => {
         setError(null);
         try {
             setIsLoading(true);
@@ -253,7 +254,7 @@ export function useStockEntries() {
         } catch (err: any) {
             const code = err.response?.data?.code;
             const status = err.response?.status;
-            if (code !== 'PO_DIVERGENCE' && status !== 401 && status !== 403) {
+            if (code !== 'PO_DIVERGENCE' && code !== 'COST_DIVERGENCE' && status !== 401 && status !== 403) {
                 setError(err.response?.data?.message || 'Erro ao confirmar entrada');
             }
             throw err;

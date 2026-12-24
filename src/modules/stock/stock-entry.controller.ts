@@ -105,6 +105,7 @@ export class StockEntryController {
       justification?: string;
       supervisorEmail?: string;
       supervisorPassword?: string;
+      costDecisions?: Record<string, string>;
     },
   ) {
     return this.service.confirmEntry(req.clinicId, id, req.user.id, body);

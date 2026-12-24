@@ -173,4 +173,33 @@ describe('ArchitectsService', () => {
       expect(result.isActive).toBe(false);
     });
   });
+
+  describe('update', () => {
+    it('salva a Conta / PIX do arquiteto', async () => {
+      mockPrismaService.architect.findFirst.mockResolvedValue(mockArchitect);
+      mockPrismaService.architect.update.mockResolvedValue({
+        ...mockArchitect,
+        paymentInfo: 'PIX: maria@arquitetura.com',
+      });
+
+      const result = await service.update('architect-1', 'clinic-1', {
+        paymentInfo: 'PIX: maria@arquitetura.com',
+      });
+
+      expect(result.paymentInfo).toBe('PIX: maria@arquitetura.com');
+      expect(mockPrismaService.architect.update).toHaveBeenCalledWith({
+        where: { id: 'architect-1' },
+        data: { paymentInfo: 'PIX: maria@arquitetura.com' },
+      });
+    });
+
+    it('não edita arquiteto de outra loja', async () => {
+      mockPrismaService.architect.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.update('architect-1', 'outra-loja', { paymentInfo: 'x' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(mockPrismaService.architect.update).not.toHaveBeenCalled();
+    });
+  });
 });

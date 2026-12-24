@@ -98,6 +98,11 @@ export default function EditStockItemDialog({ open, item, onClose, onSuccess }: 
     });
     const [categories, setCategories] = useState<Category[]>([]);
     const [brands, setBrands] = useState<Brand[]>([]);
+    // Markup global da loja (o mesmo que o catálogo usa); antes a prévia usava 40% fixo
+    const [markupGlobal, setMarkupGlobal] = useState(40);
+    useEffect(() => {
+        api.get('/catalogue/markup-padrao').then((r) => setMarkupGlobal(Number(r.data?.globalMarkup) || 40)).catch(() => {});
+    }, []);
     const [error, setError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
 
@@ -181,7 +186,7 @@ export default function EditStockItemDialog({ open, item, onClose, onSuccess }: 
         const boxCost = parseFloat(formData.costBox);
         if (isNaN(boxCost) || boxCost <= 0) return;
 
-        let markup = 40.0;
+        let markup = markupGlobal;
         if (formData.markup && !isNaN(parseFloat(formData.markup))) markup = parseFloat(formData.markup);
         else if (formData.brandId) {
             const brand = brands.find((b) => b.id === formData.brandId);
@@ -203,7 +208,7 @@ export default function EditStockItemDialog({ open, item, onClose, onSuccess }: 
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
         formData.costBox, formData.markup, formData.manualPrice,
-        formData.categoryId, formData.brandId, formData.boxCoverage, categories, brands,
+        formData.categoryId, formData.brandId, formData.boxCoverage, categories, brands, markupGlobal,
     ]);
 
     const setCostBox = (v: string) =>
@@ -464,7 +469,7 @@ export default function EditStockItemDialog({ open, item, onClose, onSuccess }: 
                                         <h4 className="font-medium leading-none">Como o preço é calculado?</h4>
                                         <p className="text-sm text-muted-foreground">
                                             O sistema guarda sempre o <strong>valor da caixa/unidade</strong> e usa
-                                            <strong> Custo + Markup</strong> (Produto → Marca → Categoria → Global 40%).
+                                            <strong> Custo + Markup</strong> (Produto → Marca → Categoria → Markup global da loja, hoje {markupGlobal}%).
                                         </p>
                                         <p className="text-xs text-blue-600 mt-2">
                                             Em produtos por m², "Custo da Caixa" e "Custo por m²" se preenchem entre si.

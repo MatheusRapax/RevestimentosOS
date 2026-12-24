@@ -5,6 +5,7 @@ import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import {
     Dialog,
@@ -13,7 +14,7 @@ import {
     DialogTitle,
     DialogDescription,
 } from '@/components/ui/dialog';
-import { Plus, Users, Edit, Trash2, Percent, Building2 } from 'lucide-react';
+import { Plus, Users, Edit, Trash2, Percent, Building2, Eye, Copy, Check } from 'lucide-react';
 import { maskCPF, maskPhone, maskDate, unmask, formatDocument, formatPhone } from '@/lib/masks';
 import { useCommissions } from '@/hooks/useCommissions';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -27,6 +28,8 @@ interface Architect {
     birthDate?: string;
     commissionRuleId?: string;
     commissionRule?: { id: string, name: string, isGlobal: boolean };
+    notes?: string | null;
+    paymentInfo?: string | null;
     isActive: boolean;
     createdAt: string;
     updatedAt: string;
@@ -39,6 +42,7 @@ const emptyForm = {
     document: '',
     birthDate: '',
     commissionRuleId: '',
+    paymentInfo: '',
 };
 
 export default function ArquitetosPage() {
@@ -55,6 +59,10 @@ export default function ArquitetosPage() {
     const [editingArchitect, setEditingArchitect] = useState<Architect | null>(null);
     const [formData, setFormData] = useState(emptyForm);
     const [isSubmitting, setIsSubmitting] = useState(false);
+
+    // Ver dados (somente leitura)
+    const [viewingArchitect, setViewingArchitect] = useState<Architect | null>(null);
+    const [copiedPayment, setCopiedPayment] = useState(false);
 
     // Delete confirmation
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -99,8 +107,9 @@ export default function ArquitetosPage() {
             email: architect.email || '',
             phone: formatPhone(architect.phone),
             document: formatDocument(architect.document),
-            birthDate: architect.birthDate ? new Date(architect.birthDate).toLocaleDateString('pt-BR') : '',
+            birthDate: architect.birthDate ? new Date(architect.birthDate).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '',
             commissionRuleId: architect.commissionRuleId || '',
+            paymentInfo: architect.paymentInfo || '',
         });
         setIsFormDialogOpen(true);
     };
@@ -122,10 +131,12 @@ export default function ArquitetosPage() {
                 phone: unmask(formData.phone),
                 birthDate: formData.birthDate ? new Date(formData.birthDate.split('/').reverse().join('-')).toISOString() : undefined,
                 commissionRuleId: formData.commissionRuleId || undefined,
+                paymentInfo: formData.paymentInfo.trim() || null,
             };
 
             if (editingArchitect) {
-                await api.put(`/architects/${editingArchitect.id}`, payload);
+                // O servidor aceita PATCH (o PUT antigo dava 404 e a edição não salvava).
+                await api.patch(`/architects/${editingArchitect.id}`, payload);
                 setSuccessMessage('Arquiteto atualizado com sucesso!');
             } else {
                 await api.post('/architects', payload);
@@ -141,6 +152,47 @@ export default function ArquitetosPage() {
             setIsSubmitting(false);
         }
     };
+
+    const openViewDialog = (architect: Architect) => {
+        setCopiedPayment(false);
+        setViewingArchitect(architect);
+    };
+
+    const copyPaymentInfo = async (text: string) => {
+        const copiarPeloTextarea = () => {
+            // Alternativa para navegadores sem navigator.clipboard (ex.: acesso sem HTTPS)
+            const el = document.createElement('textarea');
+            el.value = text;
+            el.setAttribute('readonly', '');
+            el.style.position = 'fixed';
+            el.style.opacity = '0';
+            document.body.appendChild(el);
+            el.select();
+            const ok = document.execCommand('copy');
+            document.body.removeChild(el);
+            return ok;
+        };
+        let copiou = false;
+        try {
+            await navigator.clipboard.writeText(text);
+            copiou = true;
+        } catch {
+            copiou = copiarPeloTextarea();
+        }
+        if (copiou) {
+            setCopiedPayment(true);
+            setTimeout(() => setCopiedPayment(false), 2000);
+        } else {
+            setError('Não foi possível copiar. Selecione o texto e copie manualmente.');
+        }
+    };
+
+    const getCommissionLabel = (architect: Architect) =>
+        architect.commissionRule
+            ? architect.commissionRule.name
+            : architectRules.length > 0
+                ? 'Regra Global'
+                : 'Sem comissão';
 
     const handleDeleteClick = (architectId: string) => {
         setDeletingId(architectId);
@@ -262,9 +314,14 @@ export default function ArquitetosPage() {
                                 {architects.map((architect) => (
                                     <tr key={architect.id} className="hover:bg-gray-50">
                                         <td className="px-6 py-4 whitespace-nowrap">
-                                            <div className="text-sm font-medium text-gray-900">
+                                            <button
+                                                type="button"
+                                                onClick={() => openViewDialog(architect)}
+                                                className="text-sm font-medium text-gray-900 hover:text-primary hover:underline text-left"
+                                                title="Ver dados do arquiteto"
+                                            >
                                                 {architect.name}
-                                            </div>
+                                            </button>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">
                                             <div>
@@ -306,6 +363,14 @@ export default function ArquitetosPage() {
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm">
                                             <div className="flex gap-2">
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    onClick={() => openViewDialog(architect)}
+                                                >
+                                                    <Eye className="h-3 w-3 mr-1" />
+                                                    Ver
+                                                </Button>
                                                 <Button
                                                     size="sm"
                                                     variant="outline"
@@ -423,6 +488,21 @@ export default function ArquitetosPage() {
                                 Selecione qual grupo de comissionamento aplicar.
                             </p>
                         </div>
+
+                        <div>
+                            <Label htmlFor="paymentInfo">Conta / PIX</Label>
+                            <Textarea
+                                id="paymentInfo"
+                                value={formData.paymentInfo}
+                                onChange={(e) => setFormData({ ...formData, paymentInfo: e.target.value })}
+                                placeholder={'Chave PIX (CPF, e-mail, telefone ou aleatória)\nou Banco / Agência / Conta / Titular'}
+                                rows={3}
+                                maxLength={500}
+                            />
+                            <p className="text-xs text-gray-500 mt-1">
+                                Dados para pagar a comissão do arquiteto.
+                            </p>
+                        </div>
                     </div>
 
                     <div className="flex gap-3 justify-end pt-6">
@@ -437,6 +517,96 @@ export default function ArquitetosPage() {
                             {isSubmitting ? 'Salvando...' : editingArchitect ? 'Salvar Alterações' : 'Criar Arquiteto'}
                         </Button>
                     </div>
+                </DialogContent>
+            </Dialog>
+
+            {/* Ver dados do arquiteto (somente leitura) */}
+            <Dialog open={!!viewingArchitect} onOpenChange={(open) => { if (!open) setViewingArchitect(null); }}>
+                <DialogContent className="max-w-lg">
+                    {viewingArchitect && (
+                        <>
+                            <DialogHeader>
+                                <DialogTitle className="flex items-center gap-2">
+                                    {viewingArchitect.name}
+                                    {getStatusBadge(viewingArchitect.isActive)}
+                                </DialogTitle>
+                                <DialogDescription>Dados do arquiteto parceiro</DialogDescription>
+                            </DialogHeader>
+
+                            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 pt-2 text-sm">
+                                <div>
+                                    <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">E-mail</dt>
+                                    <dd className="text-gray-900 break-all">{viewingArchitect.email || '-'}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">Telefone</dt>
+                                    <dd className="text-gray-900">{formatPhone(viewingArchitect.phone) || '-'}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">CPF</dt>
+                                    <dd className="text-gray-900">{formatDocument(viewingArchitect.document) || '-'}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">Data de Nascimento</dt>
+                                    <dd className="text-gray-900">
+                                        {viewingArchitect.birthDate
+                                            ? new Date(viewingArchitect.birthDate).toLocaleDateString('pt-BR', { timeZone: 'UTC' })
+                                            : '-'}
+                                    </dd>
+                                </div>
+                                <div className="sm:col-span-2">
+                                    <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">Regra de Comissão</dt>
+                                    <dd className="text-gray-900">{getCommissionLabel(viewingArchitect)}</dd>
+                                </div>
+                                <div className="sm:col-span-2">
+                                    <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">Conta / PIX</dt>
+                                    {viewingArchitect.paymentInfo ? (
+                                        <dd className="mt-1 flex items-start gap-2 rounded-md border bg-gray-50 p-3">
+                                            <span className="flex-1 whitespace-pre-wrap break-words text-gray-900">
+                                                {viewingArchitect.paymentInfo}
+                                            </span>
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => copyPaymentInfo(viewingArchitect.paymentInfo || '')}
+                                            >
+                                                {copiedPayment ? <Check className="h-3 w-3 mr-1" /> : <Copy className="h-3 w-3 mr-1" />}
+                                                {copiedPayment ? 'Copiado' : 'Copiar'}
+                                            </Button>
+                                        </dd>
+                                    ) : (
+                                        <dd className="text-gray-500">Não informado</dd>
+                                    )}
+                                </div>
+                                {viewingArchitect.notes && (
+                                    <div className="sm:col-span-2">
+                                        <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">Observações</dt>
+                                        <dd className="text-gray-900 whitespace-pre-wrap">{viewingArchitect.notes}</dd>
+                                    </div>
+                                )}
+                                <div className="sm:col-span-2">
+                                    <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">Cadastrado em</dt>
+                                    <dd className="text-gray-900">{new Date(viewingArchitect.createdAt).toLocaleDateString('pt-BR')}</dd>
+                                </div>
+                            </dl>
+
+                            <div className="flex gap-3 justify-end pt-6">
+                                <Button variant="outline" onClick={() => setViewingArchitect(null)}>
+                                    Fechar
+                                </Button>
+                                <Button
+                                    onClick={() => {
+                                        const a = viewingArchitect;
+                                        setViewingArchitect(null);
+                                        openEditDialog(a);
+                                    }}
+                                >
+                                    <Edit className="h-4 w-4 mr-2" />
+                                    Editar
+                                </Button>
+                            </div>
+                        </>
+                    )}
                 </DialogContent>
             </Dialog>
 
