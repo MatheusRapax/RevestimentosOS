@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.26.0](https://github.com/MatheusRapax/RevestimentosOS/compare/v1.25.0...v1.26.0) (2026-12-24)
+
+
+### Features
+
+* **arquitetos:** campo Conta / PIX no cadastro do arquiteto ([8b26f74](https://github.com/MatheusRapax/RevestimentosOS/commit/8b26f74331b9c621e44a7d82377a496b54ac727f))
+* **estoque:** gestor escolhe o custo quando a nota diverge do cadastro ([e2e91e6](https://github.com/MatheusRapax/RevestimentosOS/commit/e2e91e6a55a5d6a734509f8c46d0b78f6c83974a))
+* **web:** Conta / PIX e tela Ver dados do arquiteto ([a3b7191](https://github.com/MatheusRapax/RevestimentosOS/commit/a3b71913801d5ca18455560ba2a904ea7e39d098))
+* **web:** janela de aprovação da entrada com a escolha do custo ([52ec405](https://github.com/MatheusRapax/RevestimentosOS/commit/52ec405362b46d99774013eefd04de2efa8e720e))
+
+
+### Bug Fixes
+
+* **estoque:** custo do m² na entrada e dados fiscais da nota no produto ([ea45ef4](https://github.com/MatheusRapax/RevestimentosOS/commit/ea45ef4fa08e185c51f231767ee5efb0ff8f854b))
+* **produtos:** prévia do preço usa o markup global da loja, igual ao catálogo ([e7e5eb5](https://github.com/MatheusRapax/RevestimentosOS/commit/e7e5eb5a4da2b7140298c70c5b79b32af124c934))
+* **web:** nota em M² não multiplica mais o custo da caixa duas vezes ([c09f575](https://github.com/MatheusRapax/RevestimentosOS/commit/c09f5758e482ca18c59bf9e4fce4449deab66061))
+
 ## [1.25.0](https://github.com/MatheusRapax/RevestimentosOS/compare/v1.24.0...v1.25.0) (2026-12-21)
 
 
