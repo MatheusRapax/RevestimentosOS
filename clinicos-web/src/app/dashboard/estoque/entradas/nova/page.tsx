@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -16,11 +15,10 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
 import { HeaderForm } from './components/header-form';
 import { FiscalTotalsForm } from './components/fiscal-totals-form';
 import { ItemsGrid } from './components/items-grid';
+import { AprovacaoEntradaDialog, AprovacaoDaEntrada, DivergenciaDeCusto } from '@/components/stock/aprovacao-entrada-dialog';
 import { useStockEntries, CreateEntryData } from '@/hooks/useStockEntries';
 import { ArrowLeft, CheckCircle, AlertTriangle, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
 import { NFeItem } from '@/lib/nfe-parser';
@@ -45,9 +43,7 @@ export default function NewEntryPage() {
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
     const [showDivergenceModal, setShowDivergenceModal] = useState(false);
     const [divergences, setDivergences] = useState<string[]>([]);
-    const [justification, setJustification] = useState('');
-    const [supervisorEmail, setSupervisorEmail] = useState('');
-    const [supervisorPassword, setSupervisorPassword] = useState('');
+    const [costDivergences, setCostDivergences] = useState<DivergenciaDeCusto[]>([]);
     const [modalError, setModalError] = useState('');
     const [availablePOs, setAvailablePOs] = useState<any[]>([]);
 
@@ -78,28 +74,32 @@ export default function NewEntryPage() {
         }
     };
 
-    const handleConfirm = async (forceConfirm = false) => {
+    // aprovacao: preenchida pela janela de aprovação (divergência com o pedido e/ou escolha de custo)
+    const handleConfirm = async (aprovacao?: AprovacaoDaEntrada) => {
         if (!draftId) return;
         setModalError('');
         try {
             await confirmEntry(draftId, {
                 updateMasterData,
-                forceConfirm,
-                justification: forceConfirm ? justification : undefined,
-                supervisorEmail: forceConfirm ? supervisorEmail : undefined,
-                supervisorPassword: forceConfirm ? supervisorPassword : undefined,
+                forceConfirm: !!aprovacao,
+                justification: aprovacao?.justification,
+                supervisorEmail: aprovacao?.supervisorEmail,
+                supervisorPassword: aprovacao?.supervisorPassword,
+                costDecisions: aprovacao?.costDecisions,
             });
             setShowDivergenceModal(false);
             router.push('/dashboard/estoque/movimentacoes');
         } catch (err: any) {
             const code = err.response?.data?.code;
             const status = err.response?.status;
-            
-            if (code === 'PRICE_DIVERGENCE' || code === 'PO_DIVERGENCE') {
+            if (code === 'PRICE_DIVERGENCE' || code === 'PO_DIVERGENCE' || code === 'COST_DIVERGENCE') {
                 setDivergences(err.response.data.divergences || []);
+                setCostDivergences(err.response.data.costDivergences || []);
                 setShowDivergenceModal(true);
             } else if (status === 401 || status === 403) {
                 setModalError(err.response?.data?.message || 'Acesso negado');
+            } else if (aprovacao) {
+                setModalError(err.response?.data?.message || 'Erro ao confirmar a entrada.');
             } else {
                 console.error(err);
             }
@@ -289,7 +289,7 @@ export default function NewEntryPage() {
                                 <Button
                                     size="lg"
                                     className="bg-green-600 hover:bg-green-700"
-                                    onClick={() => handleConfirm(false)}
+                                    onClick={() => handleConfirm()}
                                     disabled={isLoading || !currentEntry?.items?.length}
                                 >
                                     <CheckCircle className="h-4 w-4 mr-2" />
@@ -301,86 +301,16 @@ export default function NewEntryPage() {
                 </>
             )}
 
-            {/* Modal de Divergência */}
-            <Dialog open={showDivergenceModal} onOpenChange={setShowDivergenceModal}>
-                <DialogContent className="sm:max-w-[500px]">
-                    <DialogHeader>
-                        <DialogTitle className="text-red-600 flex items-center gap-2">
-                            <AlertTriangle className="h-5 w-5" />
-                            Divergência Detectada (Preço / Quantidade)
-                        </DialogTitle>
-                        <DialogDescription>
-                            Foram encontradas divergências entre esta Nota Fiscal e o Pedido de Compra original. 
-                            Uma justificativa gerencial é obrigatória para autorizar a entrada no estoque.
-                        </DialogDescription>
-                    </DialogHeader>
-                    
-                    <div className="py-4 space-y-4">
-                        <div className="bg-muted p-3 rounded-md text-sm space-y-2 max-h-[200px] overflow-y-auto">
-                            {divergences.map((div, i) => (
-                                <div key={i} className="text-destructive font-medium">{div}</div>
-                            ))}
-                        </div>
-
-                        <div className="space-y-2">
-                            <Label htmlFor="justification">Justificativa da Aprovação</Label>
-                            <Textarea 
-                                id="justification" 
-                                placeholder="Explique o motivo da divergência para aprovar..."
-                                value={justification}
-                                onChange={(e) => setJustification(e.target.value)}
-                            />
-                        </div>
-
-                        <div className="pt-2 border-t space-y-4">
-                            <p className="text-xs text-muted-foreground">
-                                Se você não for Gerente ou Administrador, solicite a liberação de um supervisor abaixo:
-                            </p>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-2">
-                                    <Label htmlFor="supervisorEmail">E-mail do Supervisor</Label>
-                                    <input
-                                        id="supervisorEmail"
-                                        type="email"
-                                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-                                        placeholder="admin@loja.com"
-                                        value={supervisorEmail}
-                                        onChange={(e) => setSupervisorEmail(e.target.value)}
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label htmlFor="supervisorPassword">Senha do Supervisor</Label>
-                                    <input
-                                        id="supervisorPassword"
-                                        type="password"
-                                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-                                        value={supervisorPassword}
-                                        onChange={(e) => setSupervisorPassword(e.target.value)}
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                        
-                        {modalError && (
-                            <div className="bg-destructive/15 text-destructive p-3 rounded-md flex items-center gap-2 text-sm font-medium">
-                                <AlertTriangle className="h-4 w-4" />
-                                {modalError}
-                            </div>
-                        )}
-                    </div>
-
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setShowDivergenceModal(false)}>Cancelar</Button>
-                        <Button 
-                            variant="destructive" 
-                            onClick={() => handleConfirm(true)}
-                            disabled={isLoading || justification.trim().length < 5}
-                        >
-                            Aprovar Divergência
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            {/* Aprovação: divergência com o pedido e/ou custo da nota diferente do cadastro */}
+            <AprovacaoEntradaDialog
+                open={showDivergenceModal}
+                onOpenChange={setShowDivergenceModal}
+                divergences={divergences}
+                costDivergences={costDivergences}
+                isLoading={isLoading}
+                error={modalError}
+                onApprove={(aprovacao) => handleConfirm(aprovacao)}
+            />
 
             {/* Modal de Confirmação de Exclusão */}
             <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
