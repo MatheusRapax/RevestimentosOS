@@ -305,7 +305,7 @@ export default function OrdersPage() {
     const podeEmitirNota = situacaoFiscal
         ? situacaoFiscal.podeEmitir
         : (!displayOrder?.fiscalDocuments || displayOrder.fiscalDocuments.length === 0 ||
-            displayOrder.fiscalDocuments.every((d: any) => ['REJEITADO', 'REJECTED', 'ERROR'].includes(d.status)));
+            displayOrder.fiscalDocuments.every((d: any) => ['REJEITADO', 'REJECTED', 'ERROR', 'CANCELLED', 'CANCELADO'].includes(String(d.status).toUpperCase())));
     const rotuloEmitirNota = situacaoFiscal?.soTemNotaDeTeste
         ? 'Emitir NF-e oficial'
         : displayOrder?.fiscalDocuments?.length > 0 ? 'Emitir de novo' : 'Emitir Nota';

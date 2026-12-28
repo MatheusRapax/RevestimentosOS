@@ -60,6 +60,20 @@ describe('situação fiscal do pedido (uma nota viva por ambiente)', () => {
     );
   });
 
+  it('nota de homologação cancelada, loja em produção: oferece emitir', () => {
+    const cancelada = { ...homologada, status: 'CANCELLED' };
+    const s = situacaoFiscalDoPedido([cancelada], 'producao');
+    expect(s.podeEmitir).toBe(true);
+    expect(s.notaVivaId).toBeNull();
+  });
+
+  it('nota cancelada no próprio ambiente também libera nova emissão', () => {
+    const cancelada = { ...oficial, status: 'CANCELLED' };
+    expect(situacaoFiscalDoPedido([cancelada], 'producao').podeEmitir).toBe(
+      true,
+    );
+  });
+
   it('nota em processamento conta como viva', () => {
     const s = situacaoFiscalDoPedido(
       [{ ...oficial, status: 'PROCESSING' }],
@@ -168,6 +182,20 @@ describe('emitirNota com o serviço fiscal (oficial depois da homologação)', (
     expect(prisma.fiscalDocument.create.mock.calls[0][0].data).toMatchObject({
       orderId: 'o1',
       status: 'PROCESSING',
+      uuid: 'doc-ofi',
+      environment: 'producao',
+    });
+  });
+
+  it('com a nota de homologação cancelada emite a oficial num registro novo', async () => {
+    const { service, prisma } = emissao(
+      [{ ...homologada, status: 'CANCELLED' }],
+      of({ data: { documentId: 'doc-ofi' } }),
+    );
+    const r = await service.emitirNota('o1', 'c1');
+    expect(r.status).toBe('PROCESSING');
+    expect(prisma.fiscalDocument.update).not.toHaveBeenCalled();
+    expect(prisma.fiscalDocument.create.mock.calls[0][0].data).toMatchObject({
       uuid: 'doc-ofi',
       environment: 'producao',
     });
