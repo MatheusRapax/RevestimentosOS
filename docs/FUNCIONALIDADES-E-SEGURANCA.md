@@ -61,6 +61,8 @@ Cada loja (tenant) tem seus dados isolados, seus usuários, seus papéis e os m�
 | Conferência automática com o serviço fiscal | A cada 5 min o ERP confere o status das notas e corrige qualquer atualização perdida | ✅ |
 | Nota fiel ao pedido | Desconto, frete, observações, forma de pagamento real, origem do produto e IE do cliente vão na nota | ✅ |
 | Selo “Homologação — sem valor fiscal” | Nota de teste identificada na tela, com série e número guardados | ✅ |
+| NF-e oficial depois da homologação | Uma nota viva por pedido em cada ambiente: em produção o pedido com nota de homologação mostra “Emitir NF-e oficial”; a oficial ganha registro próprio (documentId e ambiente do retorno) e a de teste continua guardada; recusada permite emitir de novo | ✅ |
+| Nota de teste não é sobrescrita | Emissão, falha, webhook e conferência automática acham a nota pelo documentId: o retorno da oficial nunca cai na de homologação e uma falha nunca marca como recusada uma nota autorizada | ✅ |
 | Carta de correção, inutilização, contingência, NFC-e, ST | Recursos de ERP fiscal completo | 🔜 |
 
 ### Estoque & Logística

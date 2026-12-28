@@ -465,6 +465,20 @@ const GROUPS: Group[] = [
                         ),
                     },
                     {
+                        tone: 'info',
+                        label: 'NF-e oficial depois da homologação',
+                        body: (
+                            <>
+                                Cada pedido tem <b>uma nota valendo por ambiente</b>. Depois que a loja passa para
+                                produção, o pedido que só tem nota de homologação mostra <b>“Emitir NF-e oficial”</b>:
+                                a nota oficial é criada à parte e a de homologação continua no card, como teste. Se a
+                                SEFAZ recusar a nota (ex.: IE do destinatário), corrija o cadastro e use{' '}
+                                <b>“Emitir de novo”</b>: sai uma nota nova para o mesmo pedido. Os relatórios de
+                                faturamento contam o pedido, não a nota, então nota de teste nunca vira venda faturada.
+                            </>
+                        ),
+                    },
+                    {
                         tone: 'crit',
                         label: 'Cancelar uma nota',
                         body: (
