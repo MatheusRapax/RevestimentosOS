@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [1.27.1](https://github.com/MatheusRapax/RevestimentosOS/compare/v1.27.0...v1.27.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **fiscal:** nota de homologação cancelada que foi autorizada libera a troca para produção ([1c857bb](https://github.com/MatheusRapax/RevestimentosOS/commit/1c857bbf07bec67f8e2ac16cc8493ec6767bdc51))
+
 ## [1.27.0](https://github.com/MatheusRapax/RevestimentosOS/compare/v1.26.0...v1.27.0) (2026-12-28)
 
 

@@ -22,11 +22,24 @@ const perfil = {
   cep: '65073830',
 };
 
+// Avaliador mínimo de `where` do Prisma para os testes (igualdade, { not }, OR, AND).
+function atende(n: any, where: any): boolean {
+  return Object.entries(where).every(([campo, cond]: [string, any]) => {
+    if (campo === 'OR') return cond.some((w: any) => atende(n, w));
+    if (campo === 'AND') return cond.every((w: any) => atende(n, w));
+    if (cond && typeof cond === 'object' && 'not' in cond)
+      return (n[campo] ?? null) !== cond.not;
+    return n[campo] === cond;
+  });
+}
+
 function build(
   opts: {
     config?: any;
     env?: Record<string, string | undefined>;
     homologadas?: number;
+    /** Notas do banco: o count aplica o filtro de verdade (igualdade, not, OR, AND). */
+    notas?: any[];
   } = {},
 ) {
   const prisma: any = {
@@ -41,7 +54,15 @@ function build(
 
     fiscalProfile: { findUnique: jest.fn().mockResolvedValue(perfil) },
     fiscalDocument: {
-      count: jest.fn().mockResolvedValue(opts.homologadas ?? 0),
+      count: jest
+        .fn()
+        .mockImplementation(({ where }: any) =>
+          Promise.resolve(
+            opts.notas
+              ? opts.notas.filter((n) => atende(n, where)).length
+              : (opts.homologadas ?? 0),
+          ),
+        ),
     },
   };
   const http: any = { get: jest.fn(), post: jest.fn(), put: jest.fn() };
@@ -344,6 +365,73 @@ describe('A20: trocar o ambiente muda o tenant no serviço', () => {
       service.updateSettings(CLINIC, { environment: '1' } as any),
     ).rejects.toThrow(/ao menos uma nota em homologação/);
     expect(http.put).not.toHaveBeenCalled();
+  });
+
+  describe('qual nota de homologação prova o caminho completo', () => {
+    const nota = (over: any) => ({
+      clinicId: CLINIC,
+      environment: 'homologacao',
+      status: 'APPROVED',
+      key: '2'.repeat(44),
+      ...over,
+    });
+    async function trocar(notas: any[]) {
+      const { service, http } = build({
+        config: loja('2'),
+        env: liberado,
+        notas,
+      });
+      http.put.mockReturnValue(of({ data: { environment: 'producao' } }));
+      return {
+        resultado: service.updateSettings(CLINIC, { environment: '1' } as any),
+        http,
+      };
+    }
+
+    it('autorizada: passa', async () => {
+      const { resultado, http } = await trocar([nota({})]);
+      await resultado;
+      expect(http.put).toHaveBeenCalled();
+    });
+
+    it('autorizada e depois cancelada (com chave): passa', async () => {
+      const { resultado, http } = await trocar([nota({ status: 'CANCELLED' })]);
+      await resultado;
+      expect(http.put).toHaveBeenCalled();
+    });
+
+    it('cancelada sem chave (nunca autorizada): não passa', async () => {
+      for (const key of [null, '']) {
+        const { resultado, http } = await trocar([
+          nota({ status: 'CANCELLED', key }),
+        ]);
+        await expect(resultado).rejects.toThrow(
+          /ao menos uma nota em homologação/,
+        );
+        expect(http.put).not.toHaveBeenCalled();
+      }
+    });
+
+    it('recusada ou em processamento não conta, mesmo com chave', async () => {
+      const { resultado, http } = await trocar([
+        nota({ status: 'REJECTED' }),
+        nota({ status: 'PROCESSING' }),
+      ]);
+      await expect(resultado).rejects.toThrow(
+        /ao menos uma nota em homologação/,
+      );
+      expect(http.put).not.toHaveBeenCalled();
+    });
+
+    it('cancelada de produção ou de outra loja não conta', async () => {
+      const { resultado } = await trocar([
+        nota({ status: 'CANCELLED', environment: 'producao' }),
+        nota({ clinicId: 'outra-loja' }),
+      ]);
+      await expect(resultado).rejects.toThrow(
+        /ao menos uma nota em homologação/,
+      );
+    });
   });
 
   it('sem empresa no serviço não passa para produção', async () => {
