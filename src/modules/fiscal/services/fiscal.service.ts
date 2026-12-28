@@ -2056,8 +2056,20 @@ export class FiscalService {
     }
 
     if (destino === 'producao') {
+      // Prova de que o caminho completo funciona: nota de homologação autorizada. Cancelada também
+      // vale, desde que tenha chegado a ser autorizada (chave de acesso preenchida).
       const homologadas = await this.prisma.fiscalDocument.count({
-        where: { clinicId, status: 'APPROVED', environment: 'homologacao' },
+        where: {
+          clinicId,
+          environment: 'homologacao',
+          OR: [
+            { status: 'APPROVED' },
+            {
+              status: 'CANCELLED',
+              AND: [{ key: { not: null } }, { key: { not: '' } }],
+            },
+          ],
+        },
       });
       if (homologadas === 0) {
         throw new BadRequestException(
