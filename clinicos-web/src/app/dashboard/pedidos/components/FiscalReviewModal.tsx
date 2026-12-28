@@ -93,6 +93,8 @@ interface FiscalReviewModalProps {
   ) => void;
   /** Emissão concluída (ou já era um documento existente) — o pai atualiza a tela. */
   onEmitted: () => void;
+  /** Loja em produção e o pedido só tem nota de homologação: esta será a NF-e oficial. */
+  notaOficialAposTeste?: boolean;
 }
 
 const money = (v: number) =>
@@ -126,6 +128,7 @@ export const FiscalReviewModal = ({
   customerId,
   onMissingFiscalData,
   onEmitted,
+  notaOficialAposTeste = false,
 }: FiscalReviewModalProps) => {
   const [isValidating, setIsValidating] = useState(false);
   const [result, setResult] = useState<FiscalValidateResponse | null>(null);
@@ -243,6 +246,13 @@ export const FiscalReviewModal = ({
             são calculados automaticamente a partir do cadastro da empresa e do cliente.
           </DialogDescription>
         </DialogHeader>
+
+        {notaOficialAposTeste && (
+          <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-800">
+            Esta será a <strong>NF-e oficial</strong> do pedido (produção). A nota de homologação que ele já tem é
+            de teste, sem valor fiscal, e continua guardada.
+          </div>
+        )}
 
         {isValidating ? (
           <div className="flex items-center justify-center gap-2 py-12 text-gray-500">
