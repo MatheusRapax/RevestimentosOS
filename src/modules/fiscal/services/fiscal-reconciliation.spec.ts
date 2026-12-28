@@ -26,16 +26,18 @@ function build(
       update: jest.fn().mockResolvedValue({}),
     },
     fiscalDocument: {
-      findFirst: jest.fn().mockImplementation(({ where }: any) => {
-        const ids = (where.OR as any[])
-          .flatMap((o) => [o.uuid, o.orderId])
-          .filter(Boolean);
-        return Promise.resolve(
-          locais.find((l) => ids.includes(l.uuid) || ids.includes(l.orderId)) ??
-            null,
-        );
-      }),
-      findMany: jest.fn().mockResolvedValue(opts.pendentes ?? []),
+      // por documentId (uuid)
+      findFirst: jest.fn().mockImplementation(({ where }: any) =>
+        Promise.resolve(locais.find((l) => l.uuid === where.uuid) ?? null),
+      ),
+      // registros do pedido (where.orderId) ou cancelamentos pendentes
+      findMany: jest.fn().mockImplementation(({ where }: any) =>
+        Promise.resolve(
+          where.orderId
+            ? locais.filter((l) => l.orderId === where.orderId)
+            : (opts.pendentes ?? []),
+        ),
+      ),
       update: jest.fn().mockResolvedValue({}),
     },
   };

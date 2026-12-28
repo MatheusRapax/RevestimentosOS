@@ -14,6 +14,7 @@ import {
   planejarCancelamentoPendente,
   planejarReconciliacao,
 } from './nexos-status';
+import { documentoDaNotaRemota } from './nota-do-pedido';
 
 const INTERVALO_PADRAO_MS = 5 * 60 * 1000;
 const SOBREPOSICAO_MS = 2 * 60 * 1000; // relê um pouco antes do cursor: relógios diferentes não perdem nota
@@ -142,15 +143,20 @@ export class FiscalReconciliationService
 
       for (const remota of notas) {
         conferidas++;
-        const local = await this.prisma.fiscalDocument.findFirst({
-          where: {
-            clinicId,
-            OR: [
-              { uuid: remota.id },
-              ...(remota.externalId ? [{ orderId: remota.externalId }] : []),
-            ],
-          },
-        });
+        // Pelo documentId; pelo pedido só um registro compatível (nunca a nota do outro ambiente).
+        const local =
+          (await this.prisma.fiscalDocument.findFirst({
+            where: { clinicId, uuid: remota.id },
+          })) ??
+          (remota.externalId
+            ? documentoDaNotaRemota(
+                await this.prisma.fiscalDocument.findMany({
+                  where: { clinicId, orderId: remota.externalId },
+                }),
+                remota.id,
+                remota.environment,
+              )
+            : null);
         if (!local) continue; // nota que não nasceu de um pedido do ERP (ex.: teste direto na API)
         const dados = planejarReconciliacao(local, remota);
         if (dados) {

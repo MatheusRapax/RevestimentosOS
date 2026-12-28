@@ -246,6 +246,7 @@ describe('FiscalService.handleWebhook', () => {
     const prisma: any = {
       fiscalDocument: {
         findFirst: jest.fn().mockResolvedValue(doc),
+        findMany: jest.fn().mockResolvedValue(doc ? [doc] : []),
         update: jest.fn().mockResolvedValue({}),
       },
     };
@@ -304,7 +305,7 @@ describe('FiscalService.handleWebhook', () => {
       (await service.handleWebhook({ event: 'NFeAuthorized', data: {} }))
         .status,
     ).toBe('IGNORED');
-    expect(prisma.fiscalDocument.findFirst).not.toHaveBeenCalled();
+    expect(prisma.fiscalDocument.findMany).not.toHaveBeenCalled();
   });
 
   it('documento inexistente não gera erro', async () => {
