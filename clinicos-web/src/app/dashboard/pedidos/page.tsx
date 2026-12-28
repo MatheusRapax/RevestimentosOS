@@ -297,6 +297,19 @@ export default function OrdersPage() {
     // Use enriched details if available, otherwise fallback to list data
     const displayOrder = orderDetails || selectedOrder;
 
+    // Uma nota viva por pedido em cada ambiente: o servidor diz se pode emitir no ambiente atual da loja
+    // (nota de homologação não impede a oficial depois de passar para produção; recusada permite reemitir).
+    const situacaoFiscal = displayOrder?.situacaoFiscal as
+        | { ambienteDaLoja: 'homologacao' | 'producao'; podeEmitir: boolean; soTemNotaDeTeste: boolean }
+        | undefined;
+    const podeEmitirNota = situacaoFiscal
+        ? situacaoFiscal.podeEmitir
+        : (!displayOrder?.fiscalDocuments || displayOrder.fiscalDocuments.length === 0 ||
+            displayOrder.fiscalDocuments.every((d: any) => ['REJEITADO', 'REJECTED', 'ERROR', 'CANCELLED', 'CANCELADO'].includes(String(d.status).toUpperCase())));
+    const rotuloEmitirNota = situacaoFiscal?.soTemNotaDeTeste
+        ? 'Emitir NF-e oficial'
+        : displayOrder?.fiscalDocuments?.length > 0 ? 'Emitir de novo' : 'Emitir Nota';
+
     // Fetch Invoices for Selected Order
     const { data: invoices = [], refetch: refetchInvoices } = useQuery({
         queryKey: ['invoices', selectedOrder?.id],
@@ -738,7 +751,7 @@ export default function OrdersPage() {
                                                 <FileText className="h-4 w-4" />
                                                 Nota Fiscal
                                             </h3>
-                                            {(!displayOrder.fiscalDocuments || displayOrder.fiscalDocuments.length === 0 || displayOrder.fiscalDocuments.every((d: any) => ['REJEITADO', 'REJECTED', 'ERROR'].includes(d.status))) && (
+                                            {podeEmitirNota && (
                                                 <Button
                                                     size="sm"
                                                     variant="outline"
@@ -746,10 +759,17 @@ export default function OrdersPage() {
                                                     disabled={isEmitting || ['CRIADO', 'RASCUNHO', 'AGUARDANDO_PAGAMENTO', 'CANCELADO'].includes(displayOrder.status)}
                                                     title={['CRIADO', 'RASCUNHO', 'AGUARDANDO_PAGAMENTO', 'CANCELADO'].includes(displayOrder.status) ? 'O pedido deve estar pago/confirmado para emitir NFe' : ''}
                                                 >
-                                                    {isEmitting ? 'Emitindo...' : (displayOrder.fiscalDocuments?.length > 0 ? 'Emitir de novo' : 'Emitir Nota')}
+                                                    {isEmitting ? 'Emitindo...' : rotuloEmitirNota}
                                                 </Button>
                                             )}
                                         </div>
+
+                                        {situacaoFiscal?.soTemNotaDeTeste && (
+                                            <div className="mb-3 rounded-lg bg-blue-50 border border-blue-100 p-2 text-xs text-blue-800">
+                                                A loja já emite em <strong>produção</strong>. A nota abaixo é de <strong>homologação</strong> (teste,
+                                                sem valor fiscal) e fica guardada; emita a <strong>NF-e oficial</strong> deste pedido.
+                                            </div>
+                                        )}
 
                                         {displayOrder.fiscalDocuments && displayOrder.fiscalDocuments.length > 0 ? (
                                             <div className="space-y-2">
@@ -1202,14 +1222,14 @@ export default function OrdersPage() {
 
 
 
-                                {['PAGO', 'PRONTO_PARA_ENTREGA', 'ENTREGUE'].includes(displayOrder.status) && (
+                                {['PAGO', 'PRONTO_PARA_ENTREGA', 'ENTREGUE'].includes(displayOrder.status) && podeEmitirNota && (
                                     <Button
                                         variant="outline"
                                         className="flex-1 border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"
                                         onClick={handleEmitFiscalClick}
                                     >
                                         <Receipt className="h-4 w-4 mr-2" />
-                                        Emitir NF-e
+                                        {situacaoFiscal?.soTemNotaDeTeste ? 'Emitir NF-e oficial' : 'Emitir NF-e'}
                                     </Button>
                                 )}
 
@@ -1422,6 +1442,7 @@ export default function OrdersPage() {
                 onClose={() => setIsReviewModalOpen(false)}
                 orderId={displayOrder?.id || null}
                 customerId={displayOrder?.customer?.id || displayOrder?.customerId || null}
+                notaOficialAposTeste={Boolean(situacaoFiscal?.soTemNotaDeTeste)}
                 onMissingFiscalData={(products) => {
                     setMissingFiscalProducts(products);
                     setIsFastInputModalOpen(true);

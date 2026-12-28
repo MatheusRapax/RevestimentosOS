@@ -83,6 +83,10 @@ import {
   telefoneDestinatario,
 } from './nfe-a23';
 import { DefinirNumeracaoDto } from '../dto/definir-numeracao.dto';
+import {
+  documentoDaNotaRemota,
+  documentoParaGravarEmissao,
+} from './nota-do-pedido';
 
 @Injectable()
 export class FiscalService {
@@ -1759,10 +1763,16 @@ export class FiscalService {
         }),
       );
 
-      // Manual upsert since orderId is not unique
-      const fiscalDoc = await this.prisma.fiscalDocument.findFirst({
+      // Uma nota viva por pedido em cada ambiente: a oficial (produção) não sobrescreve a de
+      // homologação. Grava no registro desta nota (pelo documentId) ou num recusado/rascunho;
+      // senão cria um registro novo. Nota autorizada ou cancelada nunca é sobrescrita.
+      const docsDoPedido = await this.prisma.fiscalDocument.findMany({
         where: { orderId },
       });
+      const fiscalDoc = documentoParaGravarEmissao(
+        docsDoPedido,
+        resp.data?.documentId,
+      );
 
       // O NexosFiscal deduplica por externalId: se o documento já existe
       // (204→200 "Document already exists", com o `status` real no corpo),
@@ -1874,10 +1884,12 @@ export class FiscalService {
     } catch (error: any) {
       this.logger.error(`Error emitting NF-e: ${error.message}`, error.stack);
 
-      // Log rejection
-      const errorDoc = await this.prisma.fiscalDocument.findFirst({
-        where: { orderId },
-      });
+      // Log rejection — num registro sem valor (recusado/rascunho) ou num novo: nunca por cima de
+      // uma nota autorizada (ex.: a de homologação quando a oficial falha).
+      const errorDoc = documentoParaGravarEmissao(
+        await this.prisma.fiscalDocument.findMany({ where: { orderId } }),
+        null,
+      );
 
       // O 400 do serviço pode vir como { message, erros[] } ou como ProblemDetails { errors{} }
       const remoteErros = normalizarErrosRemotos(error.response?.data);
@@ -2324,9 +2336,12 @@ export class FiscalService {
       return { status: 'IGNORED', message: 'Missing externalId' };
     }
 
-    const fiscalDoc = await this.prisma.fiscalDocument.findFirst({
-      where: { orderId },
-    });
+    // Pelo documentId da nota: o pedido pode ter a nota de homologação e a oficial.
+    const fiscalDoc = documentoDaNotaRemota(
+      await this.prisma.fiscalDocument.findMany({ where: { orderId } }),
+      data.documentId || data.DocumentId,
+      data.environment || data.Environment,
+    );
 
     if (!fiscalDoc) {
       this.logger.warn(`FiscalDocument not found for OrderId: ${orderId}`);

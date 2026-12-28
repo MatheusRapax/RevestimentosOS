@@ -394,6 +394,7 @@ describe('A20: emissão grava o ambiente que o serviço informou', () => {
     const prisma: any = {
       fiscalDocument: {
         findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn().mockResolvedValue({}),
         update: jest.fn(),
       },
