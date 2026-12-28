@@ -1,4 +1,4 @@
 {
-  "version": "1.27.0",
-  "content": "### Features\n\n* **fiscal:** regras de uma nota viva por pedido em cada ambiente\n* **pedidos:** detalhe do pedido informa a situação fiscal no ambiente da loja\n* **pedidos:** Emitir NF-e oficial quando o pedido só tem nota de homologação\n\n### Bug Fixes\n\n* **fiscal:** NF-e oficial não sobrescreve a de homologação\n* **pedidos:** nota cancelada também libera emitir NF-e de novo"
+  "version": "1.27.1",
+  "content": "### Bug Fixes\n\n* **fiscal:** nota de homologação cancelada que foi autorizada libera a troca para produção"
 }
