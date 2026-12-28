@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.27.0](https://github.com/MatheusRapax/RevestimentosOS/compare/v1.26.0...v1.27.0) (2026-12-28)
+
+
+### Features
+
+* **fiscal:** regras de uma nota viva por pedido em cada ambiente ([4a4ade8](https://github.com/MatheusRapax/RevestimentosOS/commit/4a4ade878174453f31ac9a3eca69c116eaa59525))
+* **pedidos:** detalhe do pedido informa a situação fiscal no ambiente da loja ([046f8e3](https://github.com/MatheusRapax/RevestimentosOS/commit/046f8e360f43407080b7c0bbc443b77ecbc030fd))
+* **pedidos:** Emitir NF-e oficial quando o pedido só tem nota de homologação ([0652de1](https://github.com/MatheusRapax/RevestimentosOS/commit/0652de1f353545ea62a54c5a717acd1b0c1f79a7))
+
+
+### Bug Fixes
+
+* **fiscal:** NF-e oficial não sobrescreve a de homologação ([8099d94](https://github.com/MatheusRapax/RevestimentosOS/commit/8099d94f8a5d5e8a9cc010c13d99dcc1ddafffed))
+* **pedidos:** nota cancelada também libera emitir NF-e de novo ([ad64c38](https://github.com/MatheusRapax/RevestimentosOS/commit/ad64c380da6cc4970fea1f9f85e37f956a6c67bb))
+
 ## [1.26.0](https://github.com/MatheusRapax/RevestimentosOS/compare/v1.25.0...v1.26.0) (2026-12-24)
 
 
