@@ -1452,7 +1452,7 @@ const GROUPS: Group[] = [
                                 desabilitada e qualquer tentativa de emitir com a loja em produção é recusada. Para
                                 liberar, é preciso uma configuração no servidor feita pelo suporte (e só depois de
                                 homologar tudo com o contador). Mesmo liberado, a troca para Produção só é aceita com uma
-                                nota de homologação já autorizada, pede confirmação e é feita também no serviço fiscal: se
+                                nota de homologação já autorizada (vale também se ela foi cancelada depois), pede confirmação e é feita também no serviço fiscal: se
                                 ele recusar, nada muda e o motivo aparece na tela. O card <b>Status da Conexão</b> sempre mostra em qual
                                 ambiente a loja está.
                             </>
