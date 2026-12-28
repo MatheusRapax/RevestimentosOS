@@ -15,6 +15,8 @@ import {
   Prisma,
 } from '@prisma/client';
 import { DadosDaNotaDto } from './dto/dados-da-nota.dto';
+import { situacaoFiscalDoPedido } from '../fiscal/services/nota-do-pedido';
+import { normalizarAmbiente } from '../fiscal/services/nexos-status';
 
 import { StockAllocationService } from '../stock/services/stock-allocation.service';
 import { StockExitService } from '../stock/stock-exit.service';
@@ -90,7 +92,7 @@ export class OrdersService {
   }
 
   async findOne(clinicId: string, id: string) {
-    return this.prisma.order.findFirst({
+    const order = await this.prisma.order.findFirst({
       where: { id, clinicId },
       include: {
         customer: true,
@@ -119,7 +121,8 @@ export class OrdersService {
         },
         delivery: true,
         invoices: true,
-        fiscalDocuments: true,
+        // mais recente primeiro: a nota viva aparece antes da de homologação/recusadas
+        fiscalDocuments: { orderBy: { createdAt: 'desc' } },
         payments: true,
         purchaseOrders: {
           select: {
@@ -132,6 +135,19 @@ export class OrdersService {
         },
       },
     });
+    if (!order) return order;
+
+    // Situação fiscal no ambiente atual da loja: a tela só oferece "Emitir NF-e" se não houver nota
+    // viva nesse ambiente (a de homologação não impede a oficial depois de passar para produção).
+    const config = await this.prisma.clinicFiscalConfig.findUnique({
+      where: { clinicId },
+      select: { environment: true },
+    });
+    const situacaoFiscal = situacaoFiscalDoPedido(
+      order.fiscalDocuments,
+      normalizarAmbiente(config?.environment) ?? 'homologacao',
+    );
+    return { ...order, situacaoFiscal };
   }
 
   async updateStatus(

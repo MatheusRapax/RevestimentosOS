@@ -49,6 +49,7 @@ describe('FiscalService.emitirNota — 400 em ProblemDetails chega ao operador',
     const prisma: any = {
       fiscalDocument: {
         findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn().mockResolvedValue({}),
         update: jest.fn(),
       },
